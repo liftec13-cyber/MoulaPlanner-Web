@@ -20,11 +20,21 @@ pas gérés par le navigateur.
 
 ## État de livraison
 
-Développement et tests locaux terminés. **Aucune activation serveur ou publication
-GitHub n'est effectuée par ce dossier.** La vraie connexion OAuth, les lectures et
-écritures de la guilde et les envois Discord restent à valider après activation.
-Les parcours navigateur utilisent des utilisateurs et événements synthétiques,
-une clé de signature de test séparée et aucune requête métier réelle.
+**En ligne : [MoulaPlanner Web](https://liftec13-cyber.github.io/MoulaPlanner-Web/).**
+Le déploiement GitHub Pages et les services web Supabase ont été activés après GO
+humain. Le 19 décembre 2026, la connexion Discord et l'affichage des événements
+réels ont été confirmés par le propriétaire sur son compte staff.
+
+Les contrôles locaux couvrent 17 tests unitaires/API, 20 parcours navigateur et
+28 contrôles PostgreSQL isolés. Les contrôles publics vérifient le chargement du
+site, la redirection Discord, le refus des lectures anonymes et les origines CORS.
+Les modifications métier, les envois Discord et la réception par deux clients
+réels indépendants restent à valider en utilisation réelle ; aucun événement de
+test, déplacement de joueur ou message Discord n'a été créé pour cette recette.
+
+Le dépôt et la page de connexion sont publics pour l'hébergement gratuit.
+L'accès aux données et aux opérations de la guilde reste contrôlé par le serveur,
+avec une connexion Discord et les droits staff existants.
 
 ## Lancer localement
 
@@ -58,9 +68,10 @@ La clé privée de test est générée dans `../Build/WebappE2E`, hors de ce dé
 paquet. Elle n'est ni la clé de production ni incluse dans le site. Une construction
 avec cette clé de test est explicitement refusée.
 
-## Activation — GO distinct requis
+## Déploiement et modifications serveur
 
-Voir `server/DEPLOYMENT.md`. Le workflow GitHub déploie seulement le site statique.
+L'activation initiale est terminée. Tout nouveau changement serveur hors de la
+portée autorisée nécessite son GO propre. Voir `server/DEPLOYMENT.md`. Le workflow GitHub déploie seulement le site statique.
 Il ne contient aucune autorisation de migration ou de déploiement des services.
 Créer le dépôt autonome depuis le contenu de ce dossier, pas depuis tout MPD.
 Ne pas publier `.env.local`, node_modules, les brouillons, les résultats des tests
