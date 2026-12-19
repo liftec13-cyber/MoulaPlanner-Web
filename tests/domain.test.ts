@@ -15,7 +15,7 @@ import {
   canonical,
   specs,
 } from '../src/domain.ts';
-import { createDocument, specCommand } from '../src/commands.ts';
+import { createDocument, deleteCompCommand, specCommand } from '../src/commands.ts';
 import { registrations, compositions, EVENT, profile, catalogue, DID } from './fixtures.ts';
 const names = new Map(registrations.map((r) => [r.discord_user_id, r.name])),
   players = registrations.map((r) => normalizePlayer(r, names)),
@@ -159,4 +159,23 @@ test('missing or foreign-class original specs never fabricate a trace', () => {
     assert.equal(p.originalSpec, null);
     assert.equal(trace(comps[0], [p]).length, 0);
   }
+});
+
+test('removal uses the native strict DELETE contract and confirmed revision', async () => {
+  const op = await deleteCompCommand(comps[0], detail);
+  assert.equal(op.contract, 'MPCOMP_OP_V1');
+  assert.equal(op.expectedRevision, comps[0].revision);
+  assert.deepEqual(Object.keys(op.command).sort(), [
+    'compositionId',
+    'explicitDecisions',
+    'kind',
+    'profile',
+    'sourceBasis',
+  ]);
+  assert.equal(op.command.kind, 'DELETE');
+  assert.equal(op.command.compositionId, comps[0].id);
+  assert.deepEqual(op.command.explicitDecisions, []);
+  assert.equal(op.command.profile, null);
+  await assert.rejects(deleteCompCommand({ ...comps[0], revision: '0' }, detail));
+  await assert.rejects(deleteCompCommand({ ...comps[0], eventId: 'foreign' }, detail));
 });

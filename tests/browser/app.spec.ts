@@ -256,9 +256,9 @@ test('second tab stays read-only and can take over when first closes', async ({
     second.getByText('Another tab is editing MoulaPlanner.', { exact: false }),
   ).toBeVisible();
   await second.getByRole('button', { name: 'Comps', exact: true }).click();
-  await expect(second.getByRole('button', { name: 'Add raid composition' })).toBeDisabled();
+  await expect(second.getByRole('button', { name: 'Manage raid compositions' })).toBeDisabled();
   await page.close();
-  await expect(second.getByRole('button', { name: 'Add raid composition' })).toBeEnabled({
+  await expect(second.getByRole('button', { name: 'Manage raid compositions' })).toBeEnabled({
     timeout: 8000,
   });
 });

@@ -110,11 +110,9 @@ test('wide compositions keep readable rows while halving unused width', async ({
     expect(size.icon).toBe(18);
   }
   await expect(page.locator('.raid-card').first()).toContainText('20 / 20');
-  await page.screenshot({ path: '../Build/WebCompact-031/comps-desktop.png', fullPage: true });
+  await page.screenshot({ path: '../Build/WebCenter-032/comps-desktop.png', fullPage: true });
 });
-test('reserve pairs players, spans headings and keeps each status beside its name', async ({
-  page,
-}) => {
+test('reserve rows span headings and keep each status beside its name', async ({ page }) => {
   await dense(page);
   await comps(page);
   const reserve = page.locator('.reserve');
@@ -147,7 +145,7 @@ test('reserve pairs players, spans headings and keeps each status beside its nam
   await expect(reserve.locator('.reserve-player')).toHaveCount(1);
   await reserve.getByRole('textbox', { name: 'Search reserve' }).fill('');
   await expect(reserve.locator('.reserve-player')).toHaveCount(11);
-  await page.screenshot({ path: '../Build/WebCompact-031/reserve.png', fullPage: true });
+  await page.screenshot({ path: '../Build/WebCenter-032/reserve.png', fullPage: true });
 });
 test('10, 20 and 40 layouts stay inside desktop, tablet and phone viewports', async ({ page }) => {
   await dense(page);
@@ -170,7 +168,7 @@ test('10, 20 and 40 layouts stay inside desktop, tablet and phone viewports', as
       }
     }
   }
-  await page.screenshot({ path: '../Build/WebCompact-031/comps-mobile.png', fullPage: true });
+  await page.screenshot({ path: '../Build/WebCenter-032/comps-mobile.png', fullPage: true });
 });
 test('archive pairs A/B then C/D, keeps shared reserve and collapsible cards', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -205,12 +203,12 @@ test('archive pairs A/B then C/D, keeps shared reserve and collapsible cards', a
   await heading.click();
   await expect(cards.first().locator('.archived-person')).toHaveCount(10);
   expect(s.model.writes).toBe(0);
-  await page.screenshot({ path: '../Build/WebCompact-031/archives-desktop.png', fullPage: true });
+  await page.screenshot({ path: '../Build/WebCenter-032/archives-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBeTruthy();
   const mobile = await cards.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
   expect(new Set(mobile)).toHaveProperty('size', 1);
-  await page.screenshot({ path: '../Build/WebCompact-031/archives-mobile.png', fullPage: true });
+  await page.screenshot({ path: '../Build/WebCenter-032/archives-mobile.png', fullPage: true });
 });

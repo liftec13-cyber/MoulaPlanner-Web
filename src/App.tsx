@@ -423,13 +423,12 @@ export default function App() {
                   RAID {f}
                 </button>
               ))}
-              <button
-                aria-label="Add raid composition"
-                disabled={!p.can('compositions.manage') || !p.detail}
-                onClick={() => act(() => p.addComposition(format))}
-              >
-                +
-              </button>
+              <CompositionActions
+                key={p.selected + ':' + format}
+                format={format}
+                act={act}
+                onChanged={() => setPicked(null)}
+              />
               <button className="primary" disabled={!p.detail} onClick={() => setPublish(true)}>
                 Publish
               </button>
@@ -835,6 +834,89 @@ function RaidCard({
       </div>
       {trace(comp, players).length > 0 && <Trace comp={comp} />}
     </article>
+  );
+}
+function CompositionActions({
+  format,
+  act,
+  onChanged,
+}: {
+  format: Format;
+  act: Act;
+  onChanged: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const raids = orderedCompositions(p.detail?.compositions || [], format);
+  const enabled = !!p.detail && p.can('compositions.manage');
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  return (
+    <div
+      className="composition-actions"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          close();
+        }
+      }}
+    >
+      <button
+        ref={button}
+        aria-label="Manage raid compositions"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        disabled={!enabled}
+        onClick={() => setOpen(!open)}
+      >
+        +
+      </button>
+      {open && (
+        <>
+          <div className="composition-menu-shade" onClick={close} />
+          <div className="composition-menu" role="menu" aria-label="Raid compositions">
+            <button
+              role="menuitem"
+              disabled={!enabled || raids.length >= 26}
+              onClick={() =>
+                act(() => {
+                  p.addComposition(format);
+                  onChanged();
+                  close();
+                })
+              }
+            >
+              Create composition
+            </button>
+            {raids.length > 0 && <hr />}
+            {raids.map((comp) => (
+              <button
+                key={comp.id}
+                role="menuitem"
+                className="danger-text"
+                disabled={!enabled}
+                onClick={() => {
+                  close();
+                  if (
+                    confirm(
+                      `Remove ${comp.name} (RAID ${format})? Its ${comp.slots.length} placed players will return to the reserve. Their event sign-ups are preserved.`,
+                    )
+                  )
+                    act(() => {
+                      p.removeComposition(comp.id);
+                      onChanged();
+                    });
+                }}
+              >
+                Remove {comp.name}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 function Reserve({

@@ -40,6 +40,23 @@ export async function compCommand(c: Composition, d: EventDetail, owner: string)
   };
   return op;
 }
+export async function deleteCompCommand(c: Composition, d: EventDetail) {
+  if (c.eventId !== d.eventId || c.revision === '0')
+    throw Error('A confirmed composition is required for removal');
+  return {
+    contract: 'MPCOMP_OP_V1',
+    guildId: GUILD,
+    operationId: crypto.randomUUID(),
+    expectedRevision: c.revision,
+    command: {
+      kind: 'DELETE',
+      compositionId: c.id,
+      sourceBasis: d.basis,
+      profile: null,
+      explicitDecisions: [],
+    },
+  };
+}
 export async function specCommand(p: Player, spec: string, eventId: string, profile: Json) {
   const prior = specRule(p.class, p.spec)?.name || '';
   if (!specRule(p.class, spec)) throw Error('Invalid specialization');

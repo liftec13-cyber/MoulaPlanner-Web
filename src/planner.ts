@@ -2,7 +2,7 @@ import { createClient, type Session, type User } from '@supabase/supabase-js';
 import { Api, ApiError, sessionToken } from './api.ts';
 import { CONFIGURED, PUBLIC_KEY, SUPABASE_URL, GUILD } from './config.ts';
 import { canonical, digest, move, paste, specRule } from './domain.ts';
-import { compCommand, specCommand, eventCommand, revision } from './commands.ts';
+import { compCommand, deleteCompCommand, specCommand, eventCommand, revision } from './commands.ts';
 import type { ArchivedRaid } from './archives.ts';
 import { readOutbox, writeOutbox, deviceId } from './outbox.ts';
 import type {
@@ -469,6 +469,11 @@ export class Planner {
     };
     this.stage([...this.detail.compositions, c]);
   }
+  removeComposition(id: string) {
+    if (!this.detail?.compositions.some((c) => c.id === id))
+      throw Error('This composition is no longer available');
+    this.stage(this.detail.compositions.filter((c) => c.id !== id));
+  }
   schedule(ms = 0) {
     if (this.disposed) return;
     if (this.worker) clearTimeout(this.worker);
@@ -494,22 +499,26 @@ export class Planner {
           const base = draft.base.compositions,
             desired = draft.compositions;
           // Remove cross-raid placements first, then fill destinations. Never duplicate a player.
-          let c: Composition | undefined;
-          for (const old of base) {
-            const pruned = old.slots.filter(
-              (s) =>
-                !desired.some(
-                  (d) =>
-                    d.id !== old.id &&
-                    d.format === old.format &&
-                    d.slots.some((t) => t.registrationId === s.registrationId),
-                ),
-            );
-            if (pruned.length !== old.slots.length) {
-              c = { ...old, slots: pruned };
-              break;
+          let c: Composition | undefined = base.find(
+            (old) => !desired.some((d) => d.id === old.id),
+          );
+          const removing = !!c;
+          if (!c)
+            for (const old of base) {
+              const pruned = old.slots.filter(
+                (s) =>
+                  !desired.some(
+                    (d) =>
+                      d.id !== old.id &&
+                      d.format === old.format &&
+                      d.slots.some((t) => t.registrationId === s.registrationId),
+                  ),
+              );
+              if (pruned.length !== old.slots.length) {
+                c = { ...old, slots: pruned };
+                break;
+              }
             }
-          }
           if (!c) {
             const target = desired.find((d) => {
               const b = base.find((c) => c.id === d.id);
@@ -519,7 +528,9 @@ export class Planner {
               c = { ...target, revision: base.find((b) => b.id === target.id)?.revision || '0' };
           }
           if (c) {
-            const wire = await compCommand(c, draft.base, this.user.id);
+            const wire = removing
+              ? await deleteCompCommand(c, draft.base)
+              : await compCommand(c, draft.base, this.user.id);
             op = {
               operationId: wire.operationId,
               path: 'rpc:event_comps_apply_v1',
@@ -622,14 +633,16 @@ export class Planner {
   }
   async compAck(op: Operation, r: Json) {
     const wire = op.body.op,
-      c = wire.command;
+      c = wire.command,
+      removing = c.kind === 'DELETE';
     if (
       r.operationId !== op.operationId ||
       r.compositionId !== c.compositionId ||
       r.guildId !== GUILD ||
       r.actor !== this.user?.id ||
-      r.intentHash !== c.intentHash ||
-      r.clientRevision !== c.clientRevision ||
+      (removing
+        ? r.operationKind !== 'DELETE' || r.intentHash !== null || r.clientRevision !== null
+        : r.intentHash !== c.intentHash || r.clientRevision !== c.clientRevision) ||
       r.requestDigest !== (await digest(wire)) ||
       !/^\d+$/.test(r.revision) ||
       !r.sourceBasis
@@ -637,21 +650,29 @@ export class Planner {
       throw new ApiError(502, 'INVALID_ACK');
     const d = this.drafts[op.eventId];
     if (d) {
-      const accepted: Composition = {
-        id: c.compositionId,
-        eventId: c.eventId,
-        name: c.name,
-        format: c.format,
-        revision: r.revision,
-        origin: c.originKey,
-        slots: c.slots,
-        roleOverrides: c.roleOverrides,
-      };
-      d.base.compositions = [...d.base.compositions.filter((c) => c.id !== accepted.id), accepted];
+      if (removing) {
+        d.base.compositions = d.base.compositions.filter((item) => item.id !== c.compositionId);
+        d.compositions = d.compositions.filter((item) => item.id !== c.compositionId);
+      } else {
+        const accepted: Composition = {
+          id: c.compositionId,
+          eventId: c.eventId,
+          name: c.name,
+          format: c.format,
+          revision: r.revision,
+          origin: c.originKey,
+          slots: c.slots,
+          roleOverrides: c.roleOverrides,
+        };
+        d.base.compositions = [
+          ...d.base.compositions.filter((c) => c.id !== accepted.id),
+          accepted,
+        ];
+        d.compositions = d.compositions.map((c) =>
+          c.id === accepted.id ? { ...c, revision: r.revision, origin: accepted.origin } : c,
+        );
+      }
       d.base.basis = r.sourceBasis;
-      d.compositions = d.compositions.map((c) =>
-        c.id === accepted.id ? { ...c, revision: r.revision, origin: accepted.origin } : c,
-      );
       if (this.detail?.eventId === op.eventId)
         this.detail = { ...this.detail, compositions: d.compositions, basis: r.sourceBasis };
     }

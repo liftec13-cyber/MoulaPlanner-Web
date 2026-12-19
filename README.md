@@ -1,9 +1,16 @@
-# MoulaPlanner Web — 0.3.1
+# MoulaPlanner Web — 0.3.2
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Comps centrées et gestion des raids — 0.3.2
+
+- Sélecteur, commandes, compos et réserve centrés ensemble ; cellules compactes conservées.
+- Réserve : trois joueurs par ligne sur grand écran, deux sur écran étroit, états proches des pseudos.
+- Le bouton + ouvre Create composition et Remove RAID A/B/etc. La suppression nécessite une confirmation et restitue les joueurs à la réserve sans changer leurs inscriptions.
+- Suppression via la commande DELETE native existante, révision confirmée, journal durable, reprise avec le même UUID et contrôle de l'accusé serveur. Aucun changement de service, de droit ou du rythme de synchronisation.
 
 ## Présentation compacte — 0.3.1
 

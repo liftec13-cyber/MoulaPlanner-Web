@@ -360,7 +360,11 @@ export async function setup(
         c = op.command,
         prior = model.comps.find((x) => x.id === c.compositionId);
       const rev = String(Number(prior?.revision || 0) + 1);
-      if (prior) {
+      if (c.kind === 'DELETE') {
+        if (!prior) return ok({ status: 'COMPOSITION_NOT_FOUND' }, 404);
+        prior.revision = rev;
+        prior.content = { ...prior.content, deleted: true } as any;
+      } else if (prior) {
         prior.revision = rev;
         prior.content = { slots: c.slots, roleOverrides: c.roleOverrides };
       } else
@@ -381,8 +385,9 @@ export async function setup(
         compositionId: c.compositionId,
         guildId: GUILD,
         actor: OWNER,
-        intentHash: c.intentHash,
-        clientRevision: c.clientRevision,
+        intentHash: c.intentHash ?? null,
+        clientRevision: c.clientRevision ?? null,
+        operationKind: c.kind,
         sourceBasis: basis,
         requestDigest: createHash('sha256').update(canonical(op)).digest('hex'),
       };
