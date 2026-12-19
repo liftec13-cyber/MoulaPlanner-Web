@@ -128,7 +128,9 @@ test('create form defaults and date-driven Discord channel; confirm once', async
   expect(d.templateId).toBe('wowforever2');
   expect(d.channelName).toBe('🗓️Lundi-20dec');
 });
-test('publish preserves statuses; editable title and note; PNG export', async ({ page }) => {
+test('publish preserves statuses; editable title and Discord message; PNG export', async ({
+  page,
+}) => {
   const s = await setup(page);
   await page.getByRole('button', { name: 'Comps', exact: true }).click();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
@@ -139,7 +141,9 @@ test('publish preserves statuses; editable title and note; PNG export', async ({
     page.locator('.publish-reserves').getByText('ABSENT', { exact: true }),
   ).toBeVisible();
   await page.getByLabel('Publication title').fill('Guild roster · Onyxia');
-  await page.getByLabel('Publication note').fill('Bring your consumables.');
+  await page
+    .getByRole('textbox', { name: 'Discord Message BOT', exact: true })
+    .fill('Bring your consumables.');
   await page.screenshot({ path: 'test-results/publish.png', fullPage: true });
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save image' }).click();
@@ -309,7 +313,8 @@ test('mocked channel publication confirms the exact PNG and channel', async ({ p
   await page.getByRole('button', { name: 'Publish Channel', exact: true }).click();
   await expect(page.getByText('Published successfully.', { exact: true })).toBeVisible();
   const request = s.calls.find((c) => c.name === 'moula-comps-publish')!;
-  expect(request.body.schema).toBe(2);
+  expect(request.body.schema).toBe(3);
+  expect(request.body.messageText).toBe('@Officiers @Membres Compos raid');
   expect(request.body.destination).toBe('EVENT');
   const png = Buffer.from(request.body.pngBase64, 'base64');
   expect(png.readUInt32BE(16)).toBeLessThanOrEqual(4096);

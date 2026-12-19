@@ -2057,3 +2057,7 @@ small {
 .top-section {
   border-bottom: 0;
 }
+
+.publish-message { display: grid; gap: 7px; margin-top: 12px; color: var(--muted, #a9bbd0); }
+.publish-message .publish-note { margin: 0; min-height: 100px; }
+.publish-message small { font-size: 11px; color: #8296b1; }

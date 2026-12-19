@@ -42,6 +42,7 @@ export async function setup(
     limitStaffStateOnce?: boolean;
     limitStaffReceiptOnce?: boolean;
     staffUnavailable?: boolean;
+    badPublishMessageHash?: boolean;
   } = {},
 ) {
   const calls: { name: string; body: any }[] = [],
@@ -572,6 +573,9 @@ export async function setup(
         operationId: body.operationId,
         channelId: body.expectedChannelId || '1549887982423777358',
         pngSha256: body.pngSha256,
+        ...(body.schema === 3
+          ? { messageSha256: opts.badPublishMessageHash ? '0'.repeat(64) : body.messageSha256 }
+          : {}),
         messageId: '123456789012345679',
       });
     throw Error('Unexpected mocked API request: ' + name);

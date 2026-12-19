@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { planner as p } from './planner.ts';
+import { DEFAULT_PUBLICATION_MESSAGE, PUBLICATION_MESSAGE_LIMIT } from './publication-message.ts';
 import { CalendarEvent } from './CalendarEvent.tsx';
 import { Archives } from './Archives.tsx';
 import { Modal } from './Modal.tsx';
@@ -1204,7 +1205,7 @@ function Publish({
       })
     : '';
   const [title, setTitle] = useState(`${date} · ${event.title} · RAID ${format}`),
-    [note, setNote] = useState(''),
+    [messageText, setMessageText] = useState(DEFAULT_PUBLICATION_MESSAGE),
     [sending, setSending] = useState(false),
     [sent, setSent] = useState(false),
     [message, setMessage] = useState('');
@@ -1217,14 +1218,14 @@ function Publish({
       throw Error('Wait for your composition changes to be confirmed before publishing');
     if (
       !confirm(
-        `Publish this image in ${destination === 'OFF' ? 'the officers channel' : 'the selected event channel'}?`,
+        `Publish this image and the message below in ${destination === 'OFF' ? 'the officers channel' : 'the selected event channel'}?\n\n${messageText}`,
       )
     )
       return;
     setSending(true);
     try {
       const result = await publishPng(
-        { event, comps, players, remaining, title, note, format },
+        { event, comps, players, remaining, title, note: '', messageText, format },
         destination,
       );
       setMessage(result);
@@ -1309,22 +1310,26 @@ function Publish({
           );
         })}
       </div>
-      <textarea
-        className="publish-note"
-        aria-label="Publication note"
-        rows={2}
-        placeholder="Note : …"
-        value={note}
-        maxLength={2000}
-        onChange={(e) => setNote(e.target.value)}
-      />
+      <label className="publish-message">
+        Discord Message BOT
+        <textarea
+          className="publish-note"
+          aria-label="Discord Message BOT"
+          rows={5}
+          value={messageText}
+          maxLength={PUBLICATION_MESSAGE_LIMIT}
+          readOnly={sending || sent}
+          onChange={(e) => setMessageText(e.target.value)}
+        />
+        <small>{messageText.length} / 2,000 · GROSSE MOULA · Published below the image</small>
+      </label>
       {message && <p role="status">{message}</p>}
       <div className="dialog-actions">
         <button
           onClick={() =>
             act(async () => {
               const blob = await publishPng(
-                { event, comps, players, remaining, title, note, format },
+                { event, comps, players, remaining, title, note: '', messageText, format },
                 'DOWNLOAD',
               );
               setMessage(blob);

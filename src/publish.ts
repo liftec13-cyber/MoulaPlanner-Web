@@ -1,5 +1,6 @@
 import { planner } from './planner.ts';
 import { ApiError } from './api.ts';
+import { normalizePublicationMessage } from './publication-message.ts';
 import { asset } from './config.ts';
 import { CLASS_COLORS, STATUS_COLORS, orderedCompositions, specFile, trace } from './domain.ts';
 import type { Composition, Format, Player, RaidEvent } from './types.ts';
@@ -10,6 +11,7 @@ interface Snapshot {
   remaining: Player[];
   title: string;
   note: string;
+  messageText?: string;
   format: Format;
 }
 const images = new Map<string, HTMLImageElement>();
@@ -240,7 +242,24 @@ export async function publishPng(
     .join('');
   const expectedChannelId = destination === 'EVENT' ? s.event.channelId : '1549887982423777358';
   if (!expectedChannelId) throw Error('This event has no confirmed Discord channel');
-  const key = `moula-web:publish:1:${owner}:${s.event.id}:${destination}:${hash}`;
+  const messageText =
+    snapshot.messageText === undefined
+      ? undefined
+      : normalizePublicationMessage(snapshot.messageText);
+  const messageSha256 =
+    messageText === undefined
+      ? undefined
+      : Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest('SHA-256', new TextEncoder().encode(messageText)),
+          ),
+        )
+          .map((x) => x.toString(16).padStart(2, '0'))
+          .join('');
+  const key =
+    messageText === undefined
+      ? `moula-web:publish:1:${owner}:${s.event.id}:${destination}:${hash}`
+      : `moula-web:publish:3:${owner}:${s.event.id}:${destination}:${hash}:${messageSha256}`;
   const prior = localStorage.getItem(key);
   if (prior)
     throw Error(
@@ -261,13 +280,16 @@ export async function publishPng(
   for (let i = 0; i < bytes.length; i += 32768)
     binary += String.fromCharCode(...bytes.slice(i, i + 32768));
   const body = {
-    schema: destination === 'EVENT' ? 2 : 1,
+    schema: messageText !== undefined ? 3 : destination === 'EVENT' ? 2 : 1,
     operationId,
     eventId: s.event.id,
     format: s.format,
     pngBase64: btoa(binary),
     pngSha256: hash,
-    ...(destination === 'EVENT' ? { destination, expectedChannelId } : {}),
+    ...(destination === 'EVENT' || messageText !== undefined
+      ? { destination, expectedChannelId }
+      : {}),
+    ...(messageText !== undefined ? { messageText, messageSha256 } : {}),
   };
   try {
     const r = await planner.api.edge('moula-comps-publish', body);
@@ -276,6 +298,7 @@ export async function publishPng(
       r.status !== 'ACK' ||
       r.operationId !== operationId ||
       r.pngSha256 !== hash ||
+      (messageSha256 !== undefined && r.messageSha256 !== messageSha256) ||
       r.channelId !== expectedChannelId ||
       !/^[1-9][0-9]{14,19}$/.test(r.messageId || '')
     )

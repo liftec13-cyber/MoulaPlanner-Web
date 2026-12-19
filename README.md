@@ -1,9 +1,19 @@
-# MoulaPlanner Web — 0.2.1
+# MoulaPlanner Web — 0.3.0
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Publish — 0.3.0
+
+- La case Note est remplacée par Discord Message BOT, préremplie avec `@Officiers @Membres Compos raid`.
+- Texte éditable sur plusieurs lignes, compteur et limite de 2 000 caractères ; les retours à la ligne sont conservés.
+- Un clic explicite sur Publish Channel ou Publish Off envoie un seul message GROSSE MOULA : image des compositions, puis texte en dessous, avec les mentions des deux rôles résolues par le serveur.
+- Le texte BOT est séparé du PNG téléchargé ; titre, groupes, statuts et traces de spécialisation restent dans l'image.
+- Le service conserve les anciens clients image seule. Le nouveau contrat lie image, texte, événement, destination et UUID ; les résultats incertains ne sont pas renvoyés automatiquement.
+- Aucune autorisation Discord n'est élargie. Les mentions nécessitent les droits existants du bot et restent limitées aux rôles Officiers et Membres.
+- Cette version nécessite le service Publish préparé avec le contrat 3 ; application serveur et mise en ligne restent soumises au GO de livraison.
 
 ## Correctif 0.2.1 — attente de synchronisation
 
