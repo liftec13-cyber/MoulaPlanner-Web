@@ -1,9 +1,16 @@
-# MoulaPlanner Web — 0.1.1
+# MoulaPlanner Web — 0.1.2
 
 Première version autonome : **Event / Calendar** et **Comps**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres pages MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Correctif 0.1.2
+
+- Les inscriptions sont lues par le lecteur natif déjà utilisé par MPD : les traces centrales conservent la spécialisation d'origine et la dernière spécialisation actuelle. Le second traitement du lecteur web historique n'est plus appliqué aux inscriptions.
+- Les changements faits depuis MPD sont visibles dès la lecture ; la trace reste après confirmation et rechargement, avec une seule ligne par joueur. Un retour à la spé d'inscription retire la trace.
+- Les droits, les statuts, les placements, les opérations en attente et la synchronisation à 30 secondes sont conservés. Aucun changement de fonction, de droit ou de donnée serveur.
+- 21 tests unitaires/API/CORS et 28 parcours navigateur passent, dont quatre parcours ciblés des traces et un export PNG.
 
 ## Correctif 0.1.1
 

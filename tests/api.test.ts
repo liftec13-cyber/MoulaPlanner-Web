@@ -107,3 +107,33 @@ test('real RSA verification binds owner, scope, profile, expiry and content', as
   await assert.rejects(verifyDocument(pkg, d.contract, { ...binding, owner: 'different' }, trust));
   await assert.rejects(verifyDocument(pkg, d.contract, binding));
 });
+
+test('registration reads use the existing native snapshot with unchanged coherence and page scope', async () => {
+  const calls: { path: string; body: any }[] = [];
+  const api = new Api(
+    'https://unit.invalid',
+    'public',
+    async () => 'token',
+    async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      const body = JSON.parse(String(init?.body));
+      calls.push({ path, body });
+      const document = {
+        status: 'OK',
+        documents: [],
+        token: 'native-token',
+        throughSequence: '9',
+        nextKey: null,
+        sourceBasis: {},
+      };
+      return new Response(JSON.stringify(document));
+    },
+  );
+  await api.section('REGISTRATIONS', 'event-id', null);
+  await api.section('COMPOSITION', 'event-id', 'native-token');
+  assert.equal(calls[0].path, '/rest/v1/rpc/event_snapshot_v1');
+  assert.equal(calls[0].body.e, 'event-id');
+  assert.equal(calls[0].body.n, 64);
+  assert.equal(calls[1].path, '/rest/v1/rpc/mpd_web_snapshot_v1');
+  assert.equal(calls[1].body.token_, 'native-token');
+});

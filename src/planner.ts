@@ -643,7 +643,7 @@ export class Planner {
           p.id === player.id
             ? {
                 ...p,
-                originalSpec: p.originalSpec || p.spec,
+                originalSpec: p.originalSpec,
                 spec,
                 role: rule.role,
                 category:

@@ -32,6 +32,7 @@ export async function setup(
     dropAck?: boolean;
     pendingSpec?: boolean;
     shuffledRaids?: boolean;
+    existingSpecChange?: boolean;
   } = {},
 ) {
   const calls: { name: string; body: any }[] = [],
@@ -46,6 +47,16 @@ export async function setup(
       limited: false,
       sequence: 20,
     };
+  if (opts.existingSpecChange) {
+    const r = model.regs[0];
+    r.comps_spec_change = {
+      schema: 1,
+      classCode: 'WARRIOR',
+      originalSpec: 'Protection',
+      currentSpec: 'Fury',
+    } as any;
+    r.specs = [{ raw: 'Fury' }];
+  }
   if (opts.shuffledRaids) {
     model.comps = [10, 20, 40].flatMap((format) =>
       [1, 3, 2, 0].map((i) => ({
@@ -178,9 +189,19 @@ export async function setup(
                 id: body.e === OTHER ? r.id.replace('aaaaaaaa', 'bbbbbbbb') : r.id,
               }))
             : model.comps.filter((c) => c.event_id === body.e);
+      // Reproduce the deployed legacy wrapper defect: the native registration
+      // reader must be used or a confirmed trace disappears on the next read.
+      const wireDocs =
+        name === 'mpd_web_snapshot_v1' && body.section_ === 'REGISTRATIONS'
+          ? docs.map((r: any) =>
+              r.comps_spec_change
+                ? { ...r, comps_spec_change: { originalSpec: r.specs[0]?.raw, revision: '1' } }
+                : r,
+            )
+          : docs;
       return ok({
         status: 'OK',
-        documents: docs,
+        documents: wireDocs,
         sourceBasis: basis,
         token: 'a'.repeat(64),
         throughSequence: '10',
@@ -311,7 +332,10 @@ export async function setup(
         if (i.contract === 'MPCOMPS_SPEC_OP_V1') {
           const r = model.regs.find((r) => r.id === i.registrationId)!;
           r.comps_spec_change = {
-            originalSpec: r.comps_spec_change?.originalSpec || r.specs[0].raw,
+            schema: 1,
+            classCode: r.class_code,
+            originalSpec: r.comps_spec_change ? r.comps_spec_change.originalSpec : r.specs[0].raw,
+            currentSpec: i.specName,
           } as any;
           r.specs = [{ raw: i.specName }];
         }

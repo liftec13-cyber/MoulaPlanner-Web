@@ -6,6 +6,7 @@ import {
   normalizePlayer,
   normalizeComposition,
   orderedCompositions,
+  trace,
   move,
   paste,
   makeCopy,
@@ -111,4 +112,51 @@ test('raid presentation sorts each format by label without changing persisted or
     assert.equal(result[0].slots, input.find((c) => c.id === `${format}-3`)!.slots);
   }
   assert.deepEqual(input, prior);
+});
+
+test('native MPD spec traces preserve original signup and collapse repeated choices', () => {
+  const before = registrations[0];
+  const raw = {
+    ...before,
+    specs: [{ raw: 'Fury' }],
+    comps_spec_change: {
+      schema: 1,
+      classCode: 'WARRIOR',
+      originalSpec: 'Protection',
+      currentSpec: 'Fury',
+    },
+  };
+  const p = normalizePlayer(raw, names);
+  assert.equal(p.originalSpec, 'Protection');
+  assert.equal(p.spec, 'Fury');
+  assert.equal(trace(comps[0], [p]).length, 1);
+  const latest = normalizePlayer(
+    {
+      ...raw,
+      specs: [{ raw: 'Arms' }],
+      comps_spec_change: { ...raw.comps_spec_change, currentSpec: 'Arms' },
+    },
+    names,
+  );
+  assert.deepEqual(
+    trace(comps[0], [latest]).map((t) => [t.before, t.after]),
+    [['Protection', 'Arms']],
+  );
+  const restored = normalizePlayer({ ...raw, specs: [{ raw: 'Protection' }] }, names);
+  assert.equal(trace(comps[0], [restored]).length, 0);
+});
+
+test('missing or foreign-class original specs never fabricate a trace', () => {
+  for (const change of [
+    { schema: 1, classCode: 'WARRIOR', originalSpec: null },
+    { schema: 1, classCode: 'MAGE', originalSpec: 'Frost' },
+    { schema: 9, classCode: 'WARRIOR', originalSpec: 'Protection' },
+  ]) {
+    const p = normalizePlayer(
+      { ...registrations[0], specs: [{ raw: 'Fury' }], comps_spec_change: change },
+      names,
+    );
+    assert.equal(p.originalSpec, null);
+    assert.equal(trace(comps[0], [p]).length, 0);
+  }
 });

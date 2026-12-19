@@ -121,9 +121,14 @@ export function normalizePlayer(r: Json, names: Map<string, string>): Player {
   }
   const rule = specRule(cls, rawSpecs[0]?.raw || null);
   const role = rule?.role || r.role_code || 'UNKNOWN';
-  const original = r.comps_spec_change
-    ? r.comps_spec_change.originalSpec
-    : rawSpecs[0]?.raw || null;
+  const change = r.comps_spec_change;
+  const original = change
+    ? change.schema === 1 && change.classCode === cls
+      ? specRule(cls, change.originalSpec)?.name || null
+      : null
+    : rawSpecs.length === 1
+      ? rule?.name || null
+      : null;
   return {
     id: r.id,
     person: r.discord_user_id || null,

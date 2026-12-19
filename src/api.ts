@@ -139,7 +139,11 @@ export class Api {
       coherence = token,
       through = '0';
     for (let i = 0; i < 80; i++) {
-      const r = await this.rpc('mpd_web_snapshot_v1', {
+      // The native snapshot already includes the authoritative signup -> current
+      // specialization trace. The legacy web registration overlay rewrites its
+      // originalSpec with the current spec and must not be applied a second time.
+      const reader = section === 'REGISTRATIONS' ? 'event_snapshot_v1' : 'mpd_web_snapshot_v1';
+      const r = await this.rpc(reader, {
         g: GUILD,
         section_: section,
         e: eventId,
