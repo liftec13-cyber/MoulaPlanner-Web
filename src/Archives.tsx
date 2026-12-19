@@ -132,15 +132,18 @@ function Comps({ raid }: { raid: ArchivedRaid }) {
         return (
           <section key={format} aria-label={'Archived RAID ' + format}>
             <h3>RAID {format}</h3>
-            {raid.compositions
-              .filter((c) => c.format === format)
-              .sort(
-                (a, b) =>
-                  a.name.localeCompare(b.name, 'en', { numeric: true }) || a.id.localeCompare(b.id),
-              )
-              .map((c) => (
-                <FrozenRaid key={c.id} comp={c} />
-              ))}
+            <div className="archive-raid-grid">
+              {raid.compositions
+                .filter((c) => c.format === format)
+                .sort(
+                  (a, b) =>
+                    a.name.localeCompare(b.name, 'en', { numeric: true }) ||
+                    a.id.localeCompare(b.id),
+                )
+                .map((c) => (
+                  <FrozenRaid key={c.id} comp={c} />
+                ))}
+            </div>
             {raid.registerRecorded && remaining.length > 0 && (
               <section className="archive-reserve">
                 <h4>Reserve · {remaining.length} Players</h4>

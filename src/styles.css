@@ -472,7 +472,9 @@ small {
 }
 .comps-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 230px;
+  width: 100%;
+  max-width: 1218px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: 18px;
   align-items: start;
 }
@@ -682,7 +684,16 @@ small {
   border-bottom-color: #f02d4b;
   background: #222833;
 }
+.reserve-players {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+}
+.reserve-players > div {
+  display: contents;
+}
 .reserve-category {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -698,6 +709,7 @@ small {
   flex: 1;
 }
 .reserve-player {
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -707,9 +719,10 @@ small {
   min-height: 28px;
 }
 .reserve-player .player-name {
-  flex: 1;
+  flex: 0 1 auto;
 }
 .reserve-player small {
+  flex: 0 0 auto;
   font-size: 10px;
   white-space: nowrap;
 }
@@ -1073,9 +1086,6 @@ small {
   margin-top: 35px;
 }
 @media (min-width: 1450px) {
-  .comps-layout {
-    grid-template-columns: minmax(0, 1fr) 260px;
-  }
   .raid-card {
     padding: 12px;
   }
@@ -1118,7 +1128,10 @@ small {
   }
   .comps-layout {
     gap: 12px;
-    grid-template-columns: minmax(0, 1fr) 215px;
+    grid-template-columns: minmax(0, 400px) minmax(0, 400px);
+  }
+  .raid-grid {
+    grid-template-columns: 1fr;
   }
   .player-slot {
     font-size: 11px;
@@ -1153,6 +1166,12 @@ small {
     display: none;
   }
   .comps-layout {
+    grid-template-columns: 1fr;
+  }
+  .raid-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .raid-grid.format-40 {
     grid-template-columns: 1fr;
   }
   .reserve {
@@ -1877,6 +1896,21 @@ small {
   margin: 18px 0 8px;
   font-size: 14px;
 }
+.archive-raid-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  margin-bottom: 10px;
+}
+.archive-raid-grid .archive-comp {
+  margin-bottom: 0;
+  min-width: 0;
+}
+.archive-raid-grid .archive-groups {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
 .archive-comp {
   border: 1px solid #303743;
   padding: 10px;
@@ -1973,6 +2007,9 @@ small {
   z-index: 21;
 }
 @media (max-width: 1150px) {
+  .archive-raid-grid {
+    grid-template-columns: 1fr;
+  }
   .archive-register-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -2058,6 +2095,17 @@ small {
   border-bottom: 0;
 }
 
-.publish-message { display: grid; gap: 7px; margin-top: 12px; color: var(--muted, #a9bbd0); }
-.publish-message .publish-note { margin: 0; min-height: 100px; }
-.publish-message small { font-size: 11px; color: #8296b1; }
+.publish-message {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  color: var(--muted, #a9bbd0);
+}
+.publish-message .publish-note {
+  margin: 0;
+  min-height: 100px;
+}
+.publish-message small {
+  font-size: 11px;
+  color: #8296b1;
+}

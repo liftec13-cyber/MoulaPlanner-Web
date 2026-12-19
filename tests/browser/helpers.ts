@@ -341,7 +341,7 @@ export async function setup(
         guild: GUILD,
         revision: '1',
         members: Object.fromEntries(
-          registrations.map((r) => [
+          model.regs.map((r) => [
             r.discord_user_id,
             { id: r.discord_user_id, username: r.name, status: 'active' },
           ]),

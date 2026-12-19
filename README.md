@@ -1,9 +1,16 @@
-# MoulaPlanner Web — 0.3.0
+# MoulaPlanner Web — 0.3.1
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Présentation compacte — 0.3.1
+
+- Compositions limitées en largeur : cellules environ deux fois moins larges sur écran large, sans réduire la police ni les icônes.
+- Réserve en deux colonnes, avec les états immédiatement après les pseudos ; recherche et tris conservés.
+- Archives : compositions par format en deux colonnes, avec réserve commune sous la grille ; une colonne sur écran étroit.
+- Aucun changement des données figées, de la synchronisation à 30 secondes, des permissions ou des services serveur.
 
 ## Publish — 0.3.0
 
