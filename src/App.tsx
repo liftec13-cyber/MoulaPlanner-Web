@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { planner as p } from './planner.ts';
 import { CalendarEvent } from './CalendarEvent.tsx';
+import { Archives } from './Archives.tsx';
+import { Modal } from './Modal.tsx';
 import { asset } from './config.ts';
 import {
   CLASS_COLORS,
@@ -21,45 +23,6 @@ const publishPng: typeof import('./publish.ts').publishPng = (...args) =>
 import type { Composition, Format, Json, Player, RaidEvent } from './types.ts';
 export function Icon({ name, ...props }: { name: string; className?: string }) {
   return <img src={asset('Icons/' + name)} alt="" {...props} />;
-}
-function Modal({
-  title,
-  children,
-  onClose,
-  wide = false,
-}: {
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-  wide?: boolean;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const active = document.activeElement as HTMLElement;
-    ref.current?.showModal();
-    return () => active?.focus();
-  }, []);
-  return (
-    <dialog
-      ref={ref}
-      className={wide ? 'modal wide' : 'modal'}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      onClick={(e) => {
-        if (e.target === ref.current) onClose();
-      }}
-    >
-      <header>
-        <h2>{title}</h2>
-        <button aria-label="Close" className="icon-button" onClick={onClose}>
-          <Icon name="x" />
-        </button>
-      </header>
-      {children}
-    </dialog>
-  );
 }
 function SpecIcon({ player }: { player: Player }) {
   return (
@@ -93,7 +56,8 @@ function Trace({ comp }: { comp: Composition }) {
 }
 export default function App() {
   useSyncExternalStore(p.subscribe, p.snapshot);
-  const [tab, setTab] = useState('calendar'),
+  const [section, setSection] = useState('event'),
+    [tab, setTab] = useState('calendar'),
     [format, setFormat] = useState<Format>(20),
     [publish, setPublish] = useState(false),
     [form, setForm] = useState<'new' | RaidEvent | null>(null),
@@ -129,8 +93,15 @@ export default function App() {
   };
   useEffect(() => p.start(), []);
   useEffect(() => {
+    p.setArchivesActive(section === 'archives' && p.phase === 'ready');
+  }, [section, p.phase]);
+  useEffect(() => {
     const listener = (e: BeforeUnloadEvent) => {
-      if (Object.keys(p.drafts).length || p.ops.length) {
+      if (
+        Object.keys(p.drafts).length ||
+        p.ops.length ||
+        Object.values(p.noteDrafts).some((d) => d.dirty)
+      ) {
         e.preventDefault();
       }
     };
@@ -286,9 +257,21 @@ export default function App() {
             Moul<span>a</span>Planne<span>r</span>
           </span>
         </div>
-        <div className="top-section">
-          <Icon name="newspaper" /> Event
-        </div>
+        <nav className="top-section" aria-label="Main pages">
+          <button
+            className={section === 'event' ? 'active' : ''}
+            onClick={() => setSection('event')}
+          >
+            <Icon name="newspaper" /> Event
+          </button>
+          <button
+            disabled={!p.can('archives.read')}
+            className={section === 'archives' ? 'active' : ''}
+            onClick={() => setSection('archives')}
+          >
+            <Icon name="inbox" /> Archives
+          </button>
+        </nav>
         <div className="account">
           <strong>
             {p.user?.user_metadata.custom_claims?.global_name ||
@@ -310,17 +293,19 @@ export default function App() {
           {conflicted ? 'REVIEW' : waiting ? 'WAIT' : pending ? 'SYNC…' : 'SYNC'}
         </button>
       </header>
-      <nav className="subnav">
-        <button className={tab === 'calendar' ? 'active' : ''} onClick={() => setTab('calendar')}>
-          <Icon name="clipboard-list" />
-          Calendar
-        </button>
-        <button className={tab === 'comps' ? 'active' : ''} onClick={() => setTab('comps')}>
-          <Icon name="swords" />
-          Comps
-        </button>
-        <span className="web-label">WEB</span>
-      </nav>
+      {section === 'event' && (
+        <nav className="subnav">
+          <button className={tab === 'calendar' ? 'active' : ''} onClick={() => setTab('calendar')}>
+            <Icon name="clipboard-list" />
+            Calendar
+          </button>
+          <button className={tab === 'comps' ? 'active' : ''} onClick={() => setTab('comps')}>
+            <Icon name="swords" />
+            Comps
+          </button>
+          <span className="web-label">WEB</span>
+        </nav>
+      )}
       {p.error && (
         <div className="banner error" role="alert">
           <Icon name="triangle-alert" />
@@ -356,7 +341,9 @@ export default function App() {
           </button>
         </div>
       )}
-      {tab === 'calendar' ? (
+      {section === 'archives' ? (
+        <Archives act={act} />
+      ) : tab === 'calendar' ? (
         <main className="calendar">
           <div className="calendar-toolbar">
             <div className="segmented">

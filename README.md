@@ -1,9 +1,21 @@
-# MoulaPlanner Web — 0.1.2
+# MoulaPlanner Web — 0.2.0
 
-Première version autonome : **Event / Calendar** et **Comps**, avec les couleurs,
+Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
-projet Supabase existant. Les autres pages MPD et les fichiers de l'addon ne sont
+projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Archives — 0.2.0
+
+- Archives par phase avec les onglets Register, Comps, Loot et Staff Note, selon le design MPD.
+- Register conserve tous les inscrits et statuts figés, avec couleurs de classe, grille de 3 à 4 joueurs sur écran large et tri par classe.
+- Compos figées avec groupes, effectifs et réserve calculée sur toutes les compos du même format 10/20/40.
+- Loot affiche uniquement les attributions enregistrées dans l'archive. La sélection des sessions locales de butin au moment de l'archivage continue de se faire depuis MPD ; le navigateur ne lit aucun SavedVariables.
+- Staff Note est visible et modifiable uniquement avec les droits staff signés. Les brouillons restent propres au compte, la limite est de 4096 octets UTF-8 et les versions concurrentes demandent une confirmation explicite.
+- Clic droit staff : Edit (titre, dates UTC, description et phase) et Delete, avec confirmation et contrôle des révisions. La suppression d'archive conserve l'historique et ne supprime pas l'événement Raid-Helper.
+- Les archives reprennent les publications natives signées utilisées par MPD/MPT. Les publications inchangées sont mises en cache en mémoire ; un refus d'accès masque les vues protégées.
+- Synchronisation à 30 secondes conservée. Aucun nouveau droit, fonction serveur, fichier MPD/MPT natif ou addon modifié.
+- 27 tests unitaires/API/signatures/CORS et 42 parcours navigateur vérifiés ; 222 contrôles du service Publish avec Discord simulé passent. Aucun envoi Discord réel de recette.
 
 ## Correctif 0.1.2
 

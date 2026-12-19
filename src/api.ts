@@ -1,6 +1,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { EventDetail, Json, RaidEvent, StaffAccess } from './types.ts';
 import { GUILD } from './config.ts';
+import { ArchiveReader } from './archives.ts';
 import { verifyDocument, type Binding } from './trust.ts';
 import { normalizeComposition, normalizeEvent, normalizePlayer } from './domain.ts';
 export class ApiError extends Error {
@@ -25,6 +26,10 @@ export class ApiError extends Error {
   }
 }
 export class Api {
+  archives = new ArchiveReader(
+    (name, body) => this.rpc(name, body),
+    () => this.binding?.config || '',
+  );
   binding: Binding | null = null;
   highest = new Map<string, bigint>();
   pauseUntil = 0;
@@ -38,6 +43,7 @@ export class Api {
   ) {}
   reset() {
     this.generation++;
+    this.archives.clear();
     this.pauseUntil = 0;
     this.binding = null;
     this.highest.clear();

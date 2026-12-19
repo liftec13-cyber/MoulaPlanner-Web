@@ -120,7 +120,10 @@ export const catalogue = {
   contract: 'MPRAID_CATALOGUE_V1',
   revision: '1',
   canManage: true,
-  phases: [{ id: PHASE, name: 'Phase 1', active: true }],
+  phases: [
+    { id: PHASE, name: 'Phase 1', active: true, order: 1 },
+    { id: '77777777-7777-4777-8777-777777777778', name: 'Phase 2', active: true, order: 2 },
+  ],
   raids: [
     {
       id: RAID,

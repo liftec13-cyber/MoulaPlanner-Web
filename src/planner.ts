@@ -3,6 +3,7 @@ import { Api, ApiError, sessionToken } from './api.ts';
 import { CONFIGURED, PUBLIC_KEY, SUPABASE_URL, GUILD } from './config.ts';
 import { canonical, digest, move, paste, specRule } from './domain.ts';
 import { compCommand, specCommand, eventCommand, revision } from './commands.ts';
+import type { ArchivedRaid } from './archives.ts';
 import { readOutbox, writeOutbox, deviceId } from './outbox.ts';
 import type {
   Composition,
@@ -39,6 +40,16 @@ export class Planner {
   events: RaidEvent[] = [];
   detail: EventDetail | null = null;
   selected = '';
+  archives: ArchivedRaid[] = [];
+  archivesActive = false;
+  archiveNotesActive = false;
+  archivesLoading = false;
+  archivesError = '';
+  archivesBusy = false;
+  noteDrafts: Record<
+    string,
+    { text: string; revision: string; archiveRevision: string; dirty: boolean }
+  > = {};
   loading = false;
   notice = '';
   error = '';
@@ -120,6 +131,11 @@ export class Planner {
     this.events = [];
     this.detail = null;
     this.selected = '';
+    this.archives = [];
+    this.noteDrafts = {};
+    this.archivesBusy = false;
+    this.archivesLoading = false;
+    this.archivesError = '';
     this.lifecycle = null;
     this.staffDocument = null;
     this.ops = [];
@@ -151,6 +167,7 @@ export class Planner {
       this.bind();
       this.ops = readOutbox(this.user.id);
       this.loadDrafts();
+      this.loadNoteDrafts();
       this.phase = 'ready';
       this.emit();
       await this.refreshIndex();
@@ -212,6 +229,10 @@ export class Planner {
     this.drafts = {};
     this.ops = [];
     this.copy = null;
+    this.archives = [];
+    this.noteDrafts = {};
+    this.archivesBusy = false;
+    this.archivesLoading = false;
     this.phase = 'signedOut';
     this.emit();
     await client?.auth.signOut({ scope: 'local' });
@@ -238,6 +259,8 @@ export class Planner {
           this.access = null;
           this.detail = null;
           this.events = [];
+          this.archives = [];
+          this.noteDrafts = {};
           this.phase = 'denied';
           this.emit();
         }
@@ -307,6 +330,10 @@ export class Planner {
       if (epoch !== this.epoch) return;
       this.events = r.events.sort((a, b) => (a.startsAt || '').localeCompare(b.startsAt || ''));
       this.cursor = r.cursor;
+      if (this.selected && !this.events.some((e) => e.id === this.selected)) {
+        this.selected = '';
+        this.detail = null;
+      }
       if (!this.selected && this.events.length) await this.select(this.events[0].id);
       this.error = '';
     } catch (e) {
@@ -593,6 +620,12 @@ export class Planner {
     this.loading = false;
     this.persist();
   }
+  async readProfile() {
+    await this.rights();
+    if (!this.access?.profile || !this.api.binding)
+      throw Error('The secure web connection must be active.');
+    return this.access.profile;
+  }
   async profile() {
     await this.rights();
     if (!this.writeLease) throw Error('This tab is read-only because another tab is editing.');
@@ -610,7 +643,7 @@ export class Planner {
     return d;
   }
   async staffContext() {
-    const p = await this.profile();
+    const p = await this.readProfile();
     const epoch = this.epoch;
     const d = await this.api.staffState(p);
     if (epoch !== this.epoch) throw Error('Session changed');
@@ -678,6 +711,184 @@ export class Planner {
     });
     this.persist();
     this.notice = 'Event request saved. Waiting for server confirmation.';
+    this.emit();
+    this.schedule();
+  }
+  setArchivesActive(active: boolean) {
+    this.archivesActive = active;
+    if (!active) this.archiveNotesActive = false;
+    if (active) void this.refreshArchives(true);
+  }
+  async refreshArchives(refreshStaff = false) {
+    if (
+      this.phase !== 'ready' ||
+      this.archivesBusy ||
+      Date.now() < this.api.pauseUntil ||
+      !this.can('archives.read')
+    )
+      return;
+    this.archivesBusy = true;
+    this.archivesLoading = true;
+    this.emit();
+    const epoch = this.epoch,
+      previous = this.api.archives.lastHead;
+    try {
+      const profile = await this.readProfile();
+      if (!this.lifecycle?.catalogue) {
+        const d = await this.api.lifecycle(profile);
+        if (epoch !== this.epoch) return;
+        this.lifecycle = d;
+      }
+      const raids = await this.api.archives.read();
+      if (epoch !== this.epoch) return;
+      this.archives = raids;
+      if (
+        refreshStaff ||
+        this.archiveNotesActive ||
+        previous !== this.api.archives.lastHead ||
+        !this.staffDocument ||
+        Date.parse(this.staffDocument.expiresAt) <= Date.now() + 60000
+      )
+        await this.staffContext();
+      if (epoch === this.epoch) this.archivesError = '';
+    } catch (e) {
+      if (epoch === this.epoch) {
+        this.archivesError = this.message(e);
+        if (e instanceof ApiError && [401, 403].includes(e.status)) {
+          this.archives = [];
+          this.staffDocument = null;
+          this.accessAt = 0;
+          void this.rights().catch(() => this.emit());
+        }
+      }
+    } finally {
+      if (epoch === this.epoch) {
+        this.archivesBusy = false;
+        this.archivesLoading = false;
+        this.emit();
+      }
+    }
+  }
+  archiveAuthority(id: string): Json | null {
+    const d = this.staffDocument;
+    if (
+      !d ||
+      d.contract !== 'MPREG_STAFF_V7' ||
+      d.staffAccess?.role !== 'STAFF' ||
+      !d.staffAccess.permissions?.includes('archives.read') ||
+      Date.parse(d.expiresAt) <= Date.now()
+    )
+      return null;
+    return d.events?.find((e: Json) => e.eventId === id) || null;
+  }
+  saveNoteDraft(
+    id: string,
+    draft: { text: string; revision: string; archiveRevision: string; dirty: boolean },
+  ) {
+    if (!this.user) return;
+    this.noteDrafts[id] = draft;
+    localStorage.setItem('moula-web:notes:1:' + this.user.id, JSON.stringify(this.noteDrafts));
+    this.emit();
+  }
+  loadNoteDrafts() {
+    if (!this.user) return;
+    try {
+      const d = JSON.parse(localStorage.getItem('moula-web:notes:1:' + this.user.id) || '{}');
+      if (
+        d &&
+        typeof d === 'object' &&
+        !Array.isArray(d) &&
+        Object.keys(d).length <= 128 &&
+        Object.values(d).every(
+          (n: any) =>
+            n &&
+            typeof n.text === 'string' &&
+            n.text.length <= 4096 &&
+            /^\d+$/.test(n.revision) &&
+            /^\d+$/.test(n.archiveRevision) &&
+            typeof n.dirty === 'boolean',
+        )
+      )
+        this.noteDrafts = d;
+    } catch {
+      this.error = 'Saved Staff Note drafts could not be read. They have been preserved.';
+    }
+  }
+  async archiveAction(
+    id: string,
+    kind: 'EDIT_ARCHIVE' | 'DELETE_ARCHIVE' | 'STAFF_NOTE',
+    expectedRevision: string,
+    fields: Json = {},
+  ) {
+    if (
+      this.ops.some(
+        (o) =>
+          o.kind === 'archive' &&
+          o.eventId === id &&
+          !(kind === 'STAFF_NOTE' && o.body.intent.kind === 'STAFF_NOTE' && o.state === 'CONFLICT'),
+      )
+    )
+      throw Error('An archive action is already awaiting confirmation. Your input is preserved.');
+    const profile = await this.profile();
+    await this.staffContext();
+    const e = this.archiveAuthority(id),
+      note = e?.staffNote;
+    const allowed =
+      kind === 'STAFF_NOTE'
+        ? note?.canWrite === true && this.can('events.manage')
+        : e?.archive?.[kind === 'EDIT_ARCHIVE' ? 'canEdit' : 'canDelete'] === true &&
+          this.can(kind === 'EDIT_ARCHIVE' ? 'events.manage' : 'events.delete');
+    if (!allowed)
+      throw Error('Current staff archive permission is required. Your input is preserved.');
+    if (
+      String(kind === 'STAFF_NOTE' ? note.revision : e!.archive.revision) !== expectedRevision ||
+      (kind === 'STAFF_NOTE' && String(note.archiveRevision) !== fields.archiveRevision)
+    )
+      throw Error(
+        'The archive or note changed. Your input is preserved; review the current version.',
+      );
+    if (
+      kind === 'STAFF_NOTE' &&
+      (typeof fields.noteText !== 'string' ||
+        new TextEncoder().encode(fields.noteText).length > 4096 ||
+        /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(fields.noteText))
+    )
+      throw Error('A note can contain up to 4096 UTF-8 bytes.');
+    const intent = {
+      contract: 'MPARCHIVE_OP_V1',
+      kind,
+      operationId: crypto.randomUUID(),
+      guildId: GUILD,
+      sourceId: profile.sourceId,
+      actorGuid: profile.guid,
+      realm: profile.realm,
+      eventId: id,
+      expectedRevision,
+      clientRevision: revision(),
+      ...fields,
+    };
+    const body = { action: 'COMMAND', profile, intent, intentHash: await digest(intent) };
+    if (kind === 'STAFF_NOTE')
+      this.ops = this.ops.filter(
+        (o) =>
+          !(
+            o.kind === 'archive' &&
+            o.eventId === id &&
+            o.body.intent.kind === 'STAFF_NOTE' &&
+            o.state === 'CONFLICT'
+          ),
+      );
+    this.ops.push({
+      operationId: intent.operationId,
+      path: 'moula-registration-staff',
+      body,
+      kind: 'archive',
+      eventId: id,
+      createdAt: Date.now(),
+      state: 'LOCAL_PENDING',
+    });
+    this.persist();
+    this.notice = 'Archive request saved. Waiting for central confirmation.';
     this.emit();
     this.schedule();
   }
@@ -760,6 +971,7 @@ export class Planner {
       this.notice = 'Change confirmed by the server.';
       this.readTicket++;
       if (op.kind === 'event' || op.kind === 'archive') await this.refreshIndex();
+      if (op.kind === 'archive' && this.archivesActive) await this.refreshArchives(true);
       if (this.selected === op.eventId) await this.refreshDetail();
     } else if (['CONFLICT', 'FAILED', 'REJECTED'].includes(r.status))
       this.conflict(op, String(r.reason || r.status));
@@ -790,6 +1002,7 @@ export class Planner {
         this.error = this.message(e);
         this.emit();
       });
+    if (second % 30 === 0 && this.archivesActive) void this.refreshArchives();
     if (second % 30 === 0 && !this.readBusy) {
       this.readBusy = true;
       const epoch = this.epoch;
@@ -827,10 +1040,17 @@ export class Planner {
     this.error = '';
     this.schedule();
     void this.refreshIndex();
+    if (this.archivesActive) void this.refreshArchives(true);
   }
   exportPending() {
     return JSON.stringify(
-      { schema: 1, owner: this.user?.id, operations: this.ops, drafts: this.drafts },
+      {
+        schema: 1,
+        owner: this.user?.id,
+        operations: this.ops,
+        drafts: this.drafts,
+        notes: this.noteDrafts,
+      },
       null,
       2,
     );

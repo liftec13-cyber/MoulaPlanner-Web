@@ -1,13 +1,13 @@
 {
   "name": "moulaplanner-web",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "node scripts/verify-build-env.mjs && tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test --experimental-transform-types tests/domain.test.ts tests/api.test.ts tests/cors.test.mjs",
+    "test": "node --test --experimental-transform-types tests/domain.test.ts tests/api.test.ts tests/cors.test.mjs tests/archives.test.ts",
     "test:e2e": "playwright test",
     "format": "prettier --write src tests/*.ts tests/browser server/cors.mjs *.ts *.json .github/workflows/pages.yml",
     "format:check": "prettier --check src tests/*.ts tests/browser server/cors.mjs *.ts *.json .github/workflows/pages.yml"

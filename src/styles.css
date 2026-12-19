@@ -1696,3 +1696,364 @@ small {
     padding: 7px;
   }
 }
+
+.top-section {
+  gap: 0;
+  align-self: stretch;
+}
+.top-section button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0 15px;
+  font-size: 14px;
+}
+.top-section button.active {
+  border-bottom-color: #f02d4b;
+}
+.archives-page {
+  padding: 0 20px 24px;
+  width: 100%;
+  flex: 1;
+}
+.archive-phase-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 5px 0 14px;
+  overflow-x: auto;
+}
+.archive-phase-tabs button {
+  flex: 1;
+  min-width: 120px;
+  white-space: nowrap;
+}
+.archives-layout {
+  display: grid;
+  grid-template-columns: minmax(230px, 30%) minmax(0, 1fr);
+  gap: 20px;
+}
+.archive-list {
+  border-right: 1px solid #303743;
+  padding-right: 18px;
+}
+.archive-list > button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  gap: 5px;
+  padding: 13px 28px 13px 12px;
+  margin-bottom: 8px;
+  background: #0e1116;
+  text-align: left;
+}
+.archive-list > button.selected {
+  background: #222833;
+  border-color: #f02d4b;
+}
+.archive-list small {
+  font-size: 10px;
+  font-weight: 400;
+  color: #949dac;
+}
+.archive-list img {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+}
+.archive-detail {
+  min-width: 0;
+}
+.archive-detail > header {
+  margin: 8px 0 20px;
+}
+.archive-detail h1 {
+  font-size: 30px;
+  overflow-wrap: anywhere;
+}
+.archive-detail p {
+  line-height: 1.5;
+}
+.archive-detail > header p {
+  margin: 4px 0 12px;
+  color: #b4bbc6;
+}
+.archive-badge {
+  background: #222833;
+  padding: 4px 8px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.archive-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.archive-metrics > span {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 3px 6px;
+}
+.archive-metrics img {
+  width: 18px;
+  height: 18px;
+  grid-row: span 2;
+  align-self: center;
+}
+.archive-metrics small {
+  color: #949dac;
+  font-size: 10px;
+}
+.archive-metrics b {
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.archive-content-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 15px;
+}
+.archive-content-tabs button {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+.archive-content-tabs img {
+  width: 17px;
+  height: 17px;
+}
+.archive-register > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.archive-register > header button {
+  font-size: 12px;
+  padding: 6px 20px;
+}
+.archive-register h3 {
+  font-size: 12px;
+  margin: 18px 0 7px;
+}
+.archive-register-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px 6px;
+}
+.archive-register-grid > div {
+  background: #0e1116;
+  border-bottom: 1px solid #303743;
+  padding: 5px;
+}
+.archived-person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 23px;
+  font-size: 12px;
+}
+.archived-person > img {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+}
+.archived-person > span {
+  overflow-wrap: anywhere;
+}
+.archive-comps h3 {
+  margin: 18px 0 8px;
+  font-size: 14px;
+}
+.archive-comp {
+  border: 1px solid #303743;
+  padding: 10px;
+  margin-bottom: 8px;
+  background: #0e1116;
+}
+.archive-comp-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: 0 0 8px;
+  text-align: left;
+}
+.archive-comp-heading img {
+  width: 16px;
+  height: 16px;
+}
+.archive-groups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  padding: 10px 0;
+}
+.archive-groups h4 {
+  margin: 0 0 7px;
+  color: #b4bbc6;
+  font-size: 11px;
+}
+.archive-groups.format-10 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.archive-reserve {
+  padding: 8px 12px 12px;
+  border: 1px solid #303743;
+  margin-bottom: 16px;
+}
+.archive-reserve h4 {
+  font-size: 11px;
+  color: #949dac;
+  margin: 0 0 8px;
+}
+.archive-note textarea {
+  margin-top: 8px;
+  min-height: 230px;
+}
+.archive-note-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  align-items: center;
+  margin-top: 10px;
+}
+.archive-note-footer span {
+  font-size: 11px;
+}
+.archive-note-conflict {
+  border-left: 3px solid #f4bd44;
+  padding: 0 12px;
+}
+.archive-note-conflict textarea {
+  min-height: 110px;
+  color: #b4bbc6;
+}
+.archive-loot-scroll {
+  overflow-x: auto;
+}
+.archive-loot table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.archive-loot th {
+  text-align: left;
+  background: #222833;
+  font-weight: 600;
+}
+.archive-loot th,
+.archive-loot td {
+  padding: 9px;
+  border-bottom: 1px solid #303743;
+}
+.archive-loot td {
+  overflow-wrap: anywhere;
+}
+.context-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+}
+.archive-menu {
+  z-index: 21;
+}
+@media (max-width: 1150px) {
+  .archive-register-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .archive-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 850px) {
+  .top-section {
+    display: flex;
+  }
+  .top-section button {
+    font-size: 12px;
+    padding: 0 10px;
+    gap: 5px;
+  }
+  .archives-layout {
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 12px;
+  }
+  .archive-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .archive-register-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .archive-content-tabs {
+    flex-wrap: wrap;
+  }
+  .archive-content-tabs button {
+    flex-basis: 40%;
+  }
+}
+@media (max-width: 600px) {
+  .topbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 60px;
+    padding-top: 7px;
+  }
+  .top-section {
+    order: 10;
+    width: 100%;
+    height: 40px;
+  }
+  .top-section button {
+    flex: 1;
+    justify-content: center;
+  }
+  .archives-page {
+    padding: 0 10px 18px;
+  }
+  .archives-layout {
+    grid-template-columns: 1fr;
+  }
+  .archive-list {
+    border-right: 0;
+    border-bottom: 1px solid #303743;
+    padding-right: 0;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+  }
+  .archive-list > button {
+    flex: 0 0 220px;
+    margin-bottom: 10px;
+  }
+  .archive-register-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .archive-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .archive-detail h1 {
+    font-size: 27px;
+  }
+  .archive-note-footer {
+    flex-wrap: wrap;
+  }
+}
+
+.top-section {
+  border-bottom: 0;
+}

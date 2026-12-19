@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { sign, createHash, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { canonical } from '../../src/domain.ts';
+import { initialArchives, archiveFixture, PHASE2 } from '../archive-fixtures.ts';
 import {
   OWNER,
   SESSION,
@@ -33,6 +34,10 @@ export async function setup(
     pendingSpec?: boolean;
     shuffledRaids?: boolean;
     existingSpecChange?: boolean;
+    badArchiveSignature?: boolean;
+    noteReadDenied?: boolean;
+    noteWriteDenied?: boolean;
+    rejectNoteOnce?: boolean;
   } = {},
 ) {
   const calls: { name: string; body: any }[] = [],
@@ -46,6 +51,22 @@ export async function setup(
       dropped: false,
       limited: false,
       sequence: 20,
+      archives: initialArchives(),
+      archivesVersion: 1,
+      rejectedNote: false,
+      archiveReadDenied: false,
+      notes: new Map(
+        initialArchives().map((r) => [
+          r.eventId,
+          {
+            revision: '1',
+            text: 'Private staff instruction',
+            archiveRevision: '3',
+            updatedAt: '2026-12-12T19:00:00Z',
+            canWrite: true,
+          },
+        ]),
+      ),
     };
   if (opts.existingSpecChange) {
     const r = model.regs[0];
@@ -142,6 +163,74 @@ export async function setup(
     ).toString('hex');
     return { json, proof: { schema: 1, kid: 'web-e2e-only', payload, signature } };
   };
+  const projectionPackages = new Map<string, any>();
+  let projectionVersion = 0,
+    projectionHead: any = null;
+  const buildProjection = (source: any, view: string, eventId: string | null) => {
+    const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    const expiry = new Date(Date.now() + 3600000).toISOString().replace(/\.\d+Z$/, 'Z');
+    const id = randomUUID();
+    const d = {
+      contract: 'MPRAID_MPT_V1',
+      project: PROJECT,
+      guildId: GUILD,
+      configRevision: '1',
+      publicationSequence: String(100 + model.archivesVersion),
+      publicationId: id,
+      view,
+      eventId,
+      issuedAt: now,
+      expiresAt: expiry,
+      ...source,
+    };
+    const raw = canonical(d),
+      root = createHash('sha256').update(raw).digest('hex');
+    const payload = [
+      'MPEVT1',
+      PROJECT,
+      GUILD,
+      '1',
+      d.publicationSequence,
+      id,
+      view,
+      eventId || '-',
+      now,
+      expiry,
+      root,
+    ].join('\n');
+    let signature = sign(
+      'RSA-SHA256',
+      Buffer.from(payload),
+      readFileSync(resolve('../Build/WebappE2E/private-test.pem')),
+    ).toString('hex');
+    if (opts.badArchiveSignature)
+      signature = (signature.startsWith('00') ? '11' : '00') + signature.slice(2);
+    const pkg = {
+      doc: d,
+      bytes: Buffer.from(raw),
+      root,
+      proof: { schema: 1, kid: 'web-e2e-only', payload, signature },
+    };
+    projectionPackages.set(id, pkg);
+    return pkg;
+  };
+  const updateProjection = () => {
+    if (projectionVersion === model.archivesVersion) return;
+    const refs = model.archives.map((doc) => {
+      const pkg = buildProjection(doc, 'EVENT', doc.eventId);
+      return {
+        ...doc.events[0],
+        detailPublicationId: pkg.doc.publicationId,
+        detailSha256: pkg.root,
+      };
+    });
+    projectionHead = buildProjection(
+      { events: refs, participants: [], officialCompositions: [] },
+      'INDEX',
+      null,
+    );
+    projectionVersion = model.archivesVersion;
+  };
   await page.route('https://' + PROJECT + '.supabase.co/**', async (route) => {
     const request = route.request(),
       name = new URL(request.url()).pathname.split('/').pop()!,
@@ -164,6 +253,35 @@ export async function setup(
     if (name === 'authorize') return route.abort();
     if (name === 'logout') return ok({});
     if (name === 'user') return ok(user);
+    if (name === 'event_projection_head_v1') {
+      if (model.archiveReadDenied) return ok({ code: 'ACCESS_DENIED' }, 403);
+      updateProjection();
+      return ok({
+        status: 'OK',
+        publicationId: projectionHead.doc.publicationId,
+        sequence: projectionHead.doc.publicationSequence,
+        kid: 'web-e2e-only',
+      });
+    }
+    if (name === 'event_projection_v1') {
+      const pkg = projectionPackages.get(body.publication_);
+      if (!pkg) throw Error('Unknown fixture publication');
+      const chunk = pkg.bytes.subarray(
+        body.offset_,
+        Math.min(pkg.bytes.length, body.offset_ + body.n),
+      );
+      return ok({
+        status: 'OK',
+        publicationId: body.publication_,
+        offset: body.offset_,
+        totalBytes: pkg.bytes.length,
+        rootSha256: pkg.root,
+        proof: pkg.proof,
+        chunkBase64: chunk.toString('base64'),
+        nextOffset:
+          body.offset_ + chunk.length < pkg.bytes.length ? body.offset_ + chunk.length : null,
+      });
+    }
     if (name === 'mpd_web_session_v1')
       return ok({
         schema: 1,
@@ -329,6 +447,60 @@ export async function setup(
           kind: i.kind,
           status: 'ACK',
         });
+        const rejectNote = opts.rejectNoteOnce && i.kind === 'STAFF_NOTE' && !model.rejectedNote;
+        if (rejectNote) {
+          model.rejectedNote = true;
+          Object.assign(model.receipts[model.receipts.length - 1], {
+            status: 'REJECTED',
+            reason: 'REVISION_CONFLICT',
+          });
+        }
+        if (i.contract === 'MPARCHIVE_OP_V1' && !rejectNote) {
+          const doc = model.archives.find((r) => r.eventId === i.eventId);
+          if (i.kind === 'STAFF_NOTE') {
+            const note = model.notes.get(i.eventId)!;
+            note.text = i.noteText;
+            note.revision = String(Number(note.revision) + 1);
+          } else if (i.kind === 'DELETE_ARCHIVE')
+            model.archives = model.archives.filter((r) => r.eventId !== i.eventId);
+          else if (i.kind === 'EDIT_ARCHIVE' && doc) {
+            const m = JSON.parse(i.metadataJson);
+            Object.assign(doc.events[0], {
+              title: m.title,
+              startsAt: m.startsAt,
+              endsAt: m.endsAt,
+              description: m.description,
+            });
+            const rev = String(Number(doc.events[0].archive.revision) + 1);
+            doc.events[0].archive.revision = rev;
+            doc.archiveDetails.archiveRevision = rev;
+            model.notes.get(i.eventId)!.archiveRevision = rev;
+            if (i.phaseId)
+              doc.archivePhase = {
+                id: i.phaseId,
+                name: i.phaseId === PHASE2 ? 'Phase 2' : 'Phase 1',
+                order: i.phaseId === PHASE2 ? 2 : 1,
+              };
+          } else if (i.kind === 'ARCHIVE') {
+            const event = model.events.find((e) => e.id === i.eventId)!;
+            const frozen = archiveFixture(
+              i.eventId,
+              event.title,
+              i.phaseId,
+              i.phaseId === PHASE2 ? 'Phase 2' : 'Phase 1',
+            );
+            model.archives.push(frozen);
+            model.notes.set(i.eventId, {
+              revision: '0',
+              text: '',
+              archiveRevision: '3',
+              updatedAt: '2026-12-12T19:00:00Z',
+              canWrite: true,
+            });
+            event.archive.state = 'ARCHIVED';
+          }
+          model.archivesVersion++;
+        }
         if (i.contract === 'MPCOMPS_SPEC_OP_V1') {
           const r = model.regs.find((r) => r.id === i.registrationId)!;
           r.comps_spec_change = {
@@ -343,11 +515,23 @@ export async function setup(
       return ok(
         signed('MPREG_STAFF_V7', {
           providerWritesEnabled: true,
-          staffAccess: { role: 'STAFF' },
-          events: model.events.map((e) => ({
-            eventId: e.id,
-            archive: { canArchive: true, revision: '0' },
-          })),
+          staffAccess: { role: 'STAFF', permissions: opts.noteReadDenied ? [] : permissions },
+          events: [
+            ...model.events.map((e) => ({
+              eventId: e.id,
+              archive: { canArchive: true, revision: '0' },
+            })),
+            ...model.archives.map((doc) => ({
+              eventId: doc.eventId,
+              archive: {
+                state: 'ARCHIVED',
+                revision: doc.events[0].archive.revision,
+                canEdit: !opts.noteWriteDenied,
+                canDelete: !opts.noteWriteDenied,
+              },
+              staffNote: { ...model.notes.get(doc.eventId), canWrite: !opts.noteWriteDenied },
+            })),
+          ],
           receipts: opts.pendingSpec
             ? model.receipts.filter((r) => r.kind !== 'STATUS')
             : model.receipts,
