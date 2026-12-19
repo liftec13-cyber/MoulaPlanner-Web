@@ -1,0 +1,30 @@
+{
+  "name": "moulaplanner-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "node scripts/verify-build-env.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "test": "node --test --experimental-transform-types tests/domain.test.ts tests/api.test.ts tests/cors.test.mjs",
+    "test:e2e": "playwright test",
+    "format": "prettier --write src tests/*.ts tests/browser server/cors.mjs *.ts *.json .github/workflows/pages.yml",
+    "format:check": "prettier --check src tests/*.ts tests/browser server/cors.mjs *.ts *.json .github/workflows/pages.yml"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2",
+    "vite": "8.4.4"
+  }
+}

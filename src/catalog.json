@@ -1,0 +1,194 @@
+{
+  "WARRIOR": [
+    {
+      "name": "Arms",
+      "role": "DPS_MELEE",
+      "icon": "ability_warrior_savageblow",
+      "aliases": ["Armes"]
+    },
+    {
+      "name": "Fury",
+      "role": "DPS_MELEE",
+      "icon": "ability_warrior_innerrage",
+      "aliases": ["Fureur"]
+    },
+    {
+      "name": "Protection",
+      "role": "TANK",
+      "icon": "ability_warrior_defensivestance",
+      "aliases": []
+    }
+  ],
+  "PALADIN": [
+    {
+      "name": "Holy",
+      "role": "HEAL",
+      "icon": "spell_holy_holybolt",
+      "aliases": ["Holy1", "Sacré"]
+    },
+    {
+      "name": "Protection",
+      "role": "TANK",
+      "icon": "spell_holy_devotionaura",
+      "aliases": ["Protection1"]
+    },
+    {
+      "name": "Retribution",
+      "role": "DPS_MELEE",
+      "icon": "spell_holy_auraoflight",
+      "aliases": ["Vindicte"]
+    }
+  ],
+  "HUNTER": [
+    {
+      "name": "Beastmastery",
+      "role": "DPS_RANGED",
+      "icon": "ability_hunter_beasttaming",
+      "aliases": ["Beast Mastery", "Maîtrise des bêtes"]
+    },
+    {
+      "name": "Marksmanship",
+      "role": "DPS_RANGED",
+      "icon": "ability_marksmanship",
+      "aliases": ["Précision"]
+    },
+    {
+      "name": "Survival",
+      "role": "DPS_MELEE",
+      "icon": "ability_hunter_swiftstrike",
+      "aliases": ["Survie"]
+    }
+  ],
+  "ROGUE": [
+    {
+      "name": "Assassination",
+      "role": "DPS_MELEE",
+      "icon": "ability_rogue_eviscerate",
+      "aliases": []
+    },
+    {
+      "name": "Combat",
+      "role": "DPS_MELEE",
+      "icon": "ability_backstab",
+      "aliases": []
+    },
+    {
+      "name": "Subtlety",
+      "role": "DPS_MELEE",
+      "icon": "ability_stealth",
+      "aliases": ["Finesse"]
+    }
+  ],
+  "PRIEST": [
+    {
+      "name": "Discipline",
+      "role": "HEAL",
+      "icon": "spell_holy_wordfortitude",
+      "aliases": []
+    },
+    {
+      "name": "Holy",
+      "role": "HEAL",
+      "icon": "spell_holy_guardianspirit",
+      "aliases": ["Sacré"]
+    },
+    {
+      "name": "Shadow",
+      "role": "DPS_RANGED",
+      "icon": "spell_shadow_shadowwordpain",
+      "aliases": ["Ombre"]
+    },
+    {
+      "name": "Smite",
+      "role": "DPS_RANGED",
+      "icon": "spell_holy_holysmite",
+      "aliases": []
+    }
+  ],
+  "SHAMAN": [
+    {
+      "name": "Elemental",
+      "role": "DPS_RANGED",
+      "icon": "spell_nature_lightning",
+      "aliases": ["Élémentaire"]
+    },
+    {
+      "name": "Enhancement",
+      "role": "DPS_MELEE",
+      "icon": "spell_nature_lightningshield",
+      "aliases": ["Amélioration"]
+    },
+    {
+      "name": "Restoration",
+      "role": "HEAL",
+      "icon": "spell_nature_magicimmunity",
+      "aliases": ["Restoration1", "Restauration"]
+    }
+  ],
+  "MAGE": [
+    {
+      "name": "Arcane",
+      "role": "DPS_RANGED",
+      "icon": "spell_holy_magicalsentry",
+      "aliases": ["Arcanes"]
+    },
+    {
+      "name": "Fire",
+      "role": "DPS_RANGED",
+      "icon": "spell_fire_firebolt02",
+      "aliases": ["Feu"]
+    },
+    {
+      "name": "Frost",
+      "role": "DPS_RANGED",
+      "icon": "spell_frost_frostbolt02",
+      "aliases": ["Givre"]
+    }
+  ],
+  "WARLOCK": [
+    {
+      "name": "Affliction",
+      "role": "DPS_RANGED",
+      "icon": "spell_shadow_deathcoil",
+      "aliases": []
+    },
+    {
+      "name": "Demonology",
+      "role": "DPS_RANGED",
+      "icon": "spell_shadow_metamorphosis",
+      "aliases": ["Démonologie"]
+    },
+    {
+      "name": "Destruction",
+      "role": "DPS_RANGED",
+      "icon": "spell_shadow_rainoffire",
+      "aliases": []
+    }
+  ],
+  "DRUID": [
+    {
+      "name": "Balance",
+      "role": "DPS_RANGED",
+      "icon": "spell_nature_starfall",
+      "aliases": ["Équilibre"]
+    },
+    {
+      "name": "Feral",
+      "role": "DPS_MELEE",
+      "icon": "ability_racial_bearform",
+      "aliases": ["Combat farouche"]
+    },
+    {
+      "name": "Restoration",
+      "role": "HEAL",
+      "icon": "spell_nature_healingtouch",
+      "aliases": ["Restauration"]
+    },
+    {
+      "name": "Guardian",
+      "role": "TANK",
+      "icon": "ability_racial_bearform",
+      "aliases": []
+    }
+  ]
+}

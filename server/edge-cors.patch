@@ -1,0 +1,35 @@
+--- a/moula-event-lifecycle/event/event-index.ts
++++ b/moula-event-lifecycle/event/event-index.ts
+@@ -1,3 +1,4 @@
++import {withWebCors}from './web-cors.mjs';
+ import {createEventMessages}from './create-message.mjs';
+ import {createEventChannelProvisioner}from './channel-create.mjs';
+ import {applyExistingReadback,projectExistingReadback,projectExistingDeleteReadback}from './readback-central.mjs';
+@@ -51,4 +52,4 @@
+   });return Response.json(result,{headers:{'Cache-Control':'no-store'}});
+  }catch(e:unknown){return reply('EVENT_REQUEST_UNAVAILABLE',(e as{http?:number})?.http??400);}finally{active--;if(db)await db.end({timeout:1}).catch(()=>{});}
+ };}
+-Deno.serve(createEventHandler());
++Deno.serve(withWebCors(createEventHandler()));
+--- a/moula-registration-staff/edge/staff-index.ts
++++ b/moula-registration-staff/edge/staff-index.ts
+@@ -1,3 +1,4 @@
++import {withWebCors}from './web-cors.mjs';
+ import {safeRegistrationFailure} from './registration-failure.mjs';
+ import {projectExistingReadback} from './readback-central.mjs';
+ import {providerPorts} from './provider-ports.mjs';
+@@ -32,4 +33,4 @@
+  forActor:(ctx:any,op:any,meta:any)=>providerPorts({domain:'STAFF',ctx,db:callDb,rpc,fetchImpl:httpFetch,operationId:op.id,projectReadback:(doc:any,requestId:string,scope:any)=>projectExistingReadback(database,doc,requestId,scope),metadata:meta,apiKey:()=>env('RAIDHELPER_API_KEY')}),
+  key:async()=>{const sql=database();return(await sql`select mp_private.comps_signing_key_v1('1549887981014360166')v`)[0].v;}});return Response.json(result,{headers:{'Cache-Control':'no-store'}});}catch(e: unknown){return reply(safeRegistrationFailure(e)??'STAFF_REQUEST_UNAVAILABLE',(e as {http?:number})?.http??400);}finally{active--;if(db)await db.end({timeout:1}).catch(()=>{});}
+ };}
+-Deno.serve(createStaffHandler());
++Deno.serve(withWebCors(createStaffHandler()));
+--- a/moula-comps-publish/index.ts
++++ b/moula-comps-publish/index.ts
+@@ -1,4 +1,5 @@
++import {withWebCors}from './web-cors.mjs';
+ import {createPublishHandler} from './publish-core.mjs';
+ import {permissions} from './discord-permissions.mjs';
+-Deno.serve(createPublishHandler({env:(key:string)=>Deno.env.get(key),permission:permissions}));
++Deno.serve(withWebCors(createPublishHandler({env:(key:string)=>Deno.env.get(key),permission:permissions})));
+ 

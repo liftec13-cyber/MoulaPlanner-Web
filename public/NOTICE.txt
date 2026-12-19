@@ -1,0 +1,1 @@
+Presentation, assets and selected Armory helpers adapted from HIVE 0.3.0. HIVE is preserved unchanged. No whole-code license was supplied in the reference; redistribution permission remains to be clarified before external distribution. Bundled font/icon licenses are preserved in Media. This is an isolated local development build, not an official package or installation.

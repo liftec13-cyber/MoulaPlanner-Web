@@ -1,0 +1,17 @@
+[
+  {
+    "path": "moula-event-lifecycle/event/event-index.ts",
+    "sha256": "27c21f619bf85e12f1f7159e8cbcc3590f6d4e9c9db1db6052596dfd698da9c6",
+    "corsDestination": "moula-event-lifecycle\\event\\web-cors.mjs"
+  },
+  {
+    "path": "moula-registration-staff/edge/staff-index.ts",
+    "sha256": "89df6f0b84eda229730a11b0d43e5e47575b79dc749f1c4fe51f7c211be87e72",
+    "corsDestination": "moula-registration-staff\\edge\\web-cors.mjs"
+  },
+  {
+    "path": "moula-comps-publish/index.ts",
+    "sha256": "d21622d1f16ec05a9f945ae9d70c4e626132eadbfc188dd4f58ebec29b89e17e",
+    "corsDestination": "moula-comps-publish\\web-cors.mjs"
+  }
+]

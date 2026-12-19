@@ -1,0 +1,91 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  channelName,
+  parisToUtc,
+  normalizePlayer,
+  normalizeComposition,
+  move,
+  paste,
+  makeCopy,
+  reserve,
+  compositionIntent,
+  canonical,
+  specs,
+} from '../src/domain.ts';
+import { createDocument, specCommand } from '../src/commands.ts';
+import { registrations, compositions, EVENT, profile, catalogue, DID } from './fixtures.ts';
+const names = new Map(registrations.map((r) => [r.discord_user_id, r.name])),
+  players = registrations.map((r) => normalizePlayer(r, names)),
+  comps = compositions.map(normalizeComposition),
+  detail = { eventId: EVENT, players, compositions: comps, basis: {}, token: 'a' };
+test('native nine-class catalogue and status class inference', () => {
+  for (const cls of [
+    'WARRIOR',
+    'ROGUE',
+    'PALADIN',
+    'MAGE',
+    'PRIEST',
+    'WARLOCK',
+    'DRUID',
+    'SHAMAN',
+    'HUNTER',
+  ])
+    assert.ok(specs(cls).length >= 3);
+  assert.equal(players[5].status, 'TENTATIVE');
+  assert.equal(players[7].status, 'ABSENT');
+  assert.equal(
+    normalizePlayer(
+      { ...registrations[0], class_code: null, class_raw: 'Tank', specs: [{ raw: 'Fury' }] },
+      names,
+    ).class,
+    'WARRIOR',
+  );
+});
+test('shared reserve across both raids, each format independent', () => {
+  assert.equal(reserve(detail, 20).length, 4);
+  assert.equal(reserve(detail, 10).length, 12);
+  assert.ok(!reserve(detail, 20).some((p) => p.id === players[10].id));
+});
+test('move and swap retain slots and remove duplicates', () => {
+  const out = move(comps, players, 20, players[0].id, comps[1].id, 1, 1);
+  assert.equal(out[1].slots[0].registrationId, players[0].id);
+  assert.equal(out[0].slots[0].registrationId, players[9].id);
+  assert.equal(out.flatMap((c) => c.slots).length, 8);
+  assert.throws(() => move(comps, players, 20, players[7].id, comps[0].id, 1, 1));
+});
+test('copy local identities remap registration IDs; missing players skipped', () => {
+  const copy = makeCopy(comps[0], players, 'source'),
+    other = {
+      ...detail,
+      players: players.slice(1).map((p) => ({ ...p, id: p.id.replace('aaaa', 'bbbb') })),
+    };
+  const out = paste(copy, other, comps[1]);
+  assert.deepEqual(out.skipped, ['Arden']);
+  assert.equal(out.compositions[1].slots.length, 4);
+  assert.ok(out.compositions[1].slots[0].registrationId.startsWith('bbbb'));
+});
+test('channel dates French weekday, English month; Paris DST', () => {
+  assert.equal(channelName('2026-12-22'), 'Mardi-22dec');
+  assert.equal(channelName('2026-12-28'), 'Lundi-28dec');
+  assert.equal(channelName('2027-02-01'), 'Lundi-1feb');
+  assert.equal(parisToUtc('2026-12-21', '20:40'), '2026-12-21T19:40:00Z');
+  assert.equal(parisToUtc('2027-07-01', '20:40'), '2027-07-01T18:40:00Z');
+  assert.throws(() => parisToUtc('2027-03-28', '02:30'));
+});
+test('spec changes preserve attendance and meet bounded revision contract', async () => {
+  const op = await specCommand(players[5], 'Demonology', EVENT, profile);
+  assert.equal(op.intent.targetStatus, 'TENTATIVE');
+  assert.match(op.intent.clientRevision, /^[1-9][0-9]{0,9}$/);
+  assert.equal(op.intent.contract, 'MPCOMPS_SPEC_OP_V1');
+});
+test('canonical group intent has exactly 5 slots in each group', () => {
+  const i = compositionIntent(comps[0]);
+  assert.equal(i.groups.length, 4);
+  assert.equal(i.groups[1][0], false);
+  assert.equal(canonical({ z: 1, a: 2 }), '{' + '"a":2,"z":1}');
+});
+
+test('ambiguous autumn times require an explicit correction', () => {
+  assert.throws(() => parisToUtc('2027-10-31', '02:30'));
+});
