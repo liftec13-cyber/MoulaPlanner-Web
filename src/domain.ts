@@ -136,6 +136,7 @@ export function normalizePlayer(r: Json, names: Map<string, string>): Player {
     class: cls,
     spec: rule?.name || null,
     originalSpec: original,
+    characterId: null,
     status: signup(r.status),
     revision: String(r.revision),
     role: role === 'HEALER' ? 'HEAL' : role,
@@ -230,12 +231,16 @@ export function move(
     if (comp.id === target)
       rows = [
         ...rows,
-        { group: group!, slot: slot!, registrationId: id, characterId: old?.characterId || null },
+        { group: group!, slot: slot!, registrationId: id, characterId: p.characterId },
       ];
     if (occupant && source && old && comp.id === source.id)
       rows = [
         ...rows,
-        { ...old, registrationId: occupant.registrationId, characterId: occupant.characterId },
+        {
+          ...old,
+          registrationId: occupant.registrationId,
+          characterId: players.find((p) => p.id === occupant.registrationId)!.characterId,
+        },
       ];
     return { ...comp, slots: rows.sort((a, b) => a.group - b.group || a.slot - b.slot) };
   });
@@ -263,7 +268,12 @@ export function paste(copy: LocalCopy, detail: EventDetail, target: Composition)
       skipped.push(s.name);
       continue;
     }
-    rows.push({ group: s.group, slot: s.slot, registrationId: matches[0].id, characterId: null });
+    rows.push({
+      group: s.group,
+      slot: s.slot,
+      registrationId: matches[0].id,
+      characterId: matches[0].characterId,
+    });
   }
   const ids = new Set(rows.map((s) => s.registrationId));
   return {

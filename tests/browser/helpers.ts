@@ -25,6 +25,9 @@ const PROJECT = 'itwmcneyryrnaoqnsvdk',
 export async function setup(
   page: Page,
   opts: {
+    linkedCharacters?: boolean;
+    rejectBindings?: boolean;
+    otherRejection?: boolean;
     role?: string;
     signedOut?: boolean;
     rateLimit?: boolean;
@@ -48,6 +51,16 @@ export async function setup(
   const calls: { name: string; body: any }[] = [],
     model = {
       regs: structuredClone(registrations),
+      bindings: new Map(
+        registrations.map((r, i) => [
+          r.id,
+          opts.linkedCharacters
+            ? 'cccccccc-cccc-4ccc-8ccc-' + String(i + 1).padStart(12, '0')
+            : null,
+        ]),
+      ),
+      linkRevision: '1',
+      linksActive: true,
       events: structuredClone(eventRows),
       comps: structuredClone(compositions),
       receipts: [] as any[],
@@ -315,7 +328,18 @@ export async function setup(
                 event_id: body.e,
                 id: body.e === OTHER ? r.id.replace('aaaaaaaa', 'bbbbbbbb') : r.id,
               }))
-            : model.comps.filter((c) => c.event_id === body.e);
+            : body.section_ === 'RESOLUTIONS'
+              ? model.regs
+                  .filter((r) => model.bindings.get(r.id))
+                  .map((r) => ({
+                    id: r.id,
+                    event_id: body.e,
+                    registration_id: body.e === OTHER ? r.id.replace('aaaaaaaa', 'bbbbbbbb') : r.id,
+                    character_id: model.bindings.get(r.id),
+                    eligibility: 'PROVISIONAL',
+                    link_revision: model.linkRevision,
+                  }))
+              : model.comps.filter((c) => c.event_id === body.e);
       // Reproduce the deployed legacy wrapper defect: the native registration
       // reader must be used or a confirmed trace disappears on the next read.
       const wireDocs =
@@ -329,12 +353,44 @@ export async function setup(
       return ok({
         status: 'OK',
         documents: wireDocs,
-        sourceBasis: basis,
+        sourceBasis: opts.linkedCharacters
+          ? { ...basis, resolutionHead: '2' + model.linkRevision + (model.linksActive ? '1' : '0') }
+          : basis,
         token: 'a'.repeat(64),
         throughSequence: '10',
         nextKey: null,
       });
     }
+    if (name === 'prof_characters_v1')
+      return ok({
+        schema: 1,
+        characters: model.regs
+          .filter((r) => model.bindings.get(r.id))
+          .map((r) => ({
+            id: model.bindings.get(r.id),
+            guid: 'Player-Test-' + r.id,
+            realm: 'TestRealm',
+            class: r.class_code,
+            name: r.name,
+          })),
+        next: null,
+      });
+    if (name === 'mpt_character_links_read_v1')
+      return ok({
+        schema: 1,
+        guild: 'moulaplanner-' + GUILD,
+        revision: model.linkRevision,
+        links: model.regs
+          .filter((r) => model.bindings.get(r.id))
+          .map((r) => ({
+            guid: 'Player-Test-' + r.id,
+            realm: 'TestRealm',
+            class: r.class_code,
+            discordId: r.discord_user_id,
+            revision: model.linkRevision,
+            status: model.linksActive ? 'active' : 'revoked',
+          })),
+      });
     if (name === 'mpt_directory_v1')
       return ok({
         schema: 1,
@@ -359,6 +415,17 @@ export async function setup(
       const op = body.op,
         c = op.command,
         prior = model.comps.find((x) => x.id === c.compositionId);
+      if (opts.otherRejection) return ok({ code: 'P0001', message: 'INVALID_BODY' }, 400);
+      if (opts.rejectBindings) return ok({ code: 'P0001', message: 'RESOLUTION_CHANGED' }, 400);
+      if (opts.linkedCharacters && op.expectedRevision !== (prior?.revision || '0'))
+        return ok({ status: 'REVISION_CONFLICT' });
+      if (opts.linkedCharacters && c.kind !== 'DELETE') {
+        const bad = c.slots.some((slot: any) => {
+          const id = slot.registrationId.replace('bbbbbbbb', 'aaaaaaaa');
+          return slot.characterId !== (model.linksActive ? model.bindings.get(id) || null : null);
+        });
+        if (bad) return ok({ code: 'P0001', message: 'RESOLUTION_CHANGED' }, 400);
+      }
       const rev = String(Number(prior?.revision || 0) + 1);
       if (c.kind === 'DELETE') {
         if (!prior) return ok({ status: 'COMPOSITION_NOT_FOUND' }, 404);

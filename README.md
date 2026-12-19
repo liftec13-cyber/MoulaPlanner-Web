@@ -1,9 +1,16 @@
-# MoulaPlanner Web — 0.4.0
+# MoulaPlanner Web — 0.4.1
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Enregistrement des compositions — 0.4.1
+
+- Les déplacements, échanges et copier-coller envoient la liaison centrale du personnage, y compris les joueurs déjà placés. Une liaison révoquée reste non résolue ; aucun autre personnage n'est choisi automatiquement.
+- Les lectures réutilisent les droits et lecteurs existants de MPD. Le registre est conservé en mémoire jusqu'au changement de sa base centrale ; la cohérence est contrôlée avant utilisation.
+- Après un refus explicite de liaison, une seule reprise conserve le placement demandé si les révisions, inscrits, statuts et compositions centrales sont inchangés. Un vrai conflit conserve le travail et son message. Une réponse réseau inconnue conserve le même identifiant d'opération.
+- Les anciens refus P0001 sont revérifiés une fois avec leur enveloppe d'origine avant de décider s'ils sont récupérables. Aucune modification serveur, de droits ou de fréquence de synchronisation.
 
 ## Mode MOBILE — 0.4.0
 

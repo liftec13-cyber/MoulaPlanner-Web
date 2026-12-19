@@ -1,7 +1,8 @@
 import { createClient, type Session, type User } from '@supabase/supabase-js';
 import { Api, ApiError, sessionToken } from './api.ts';
+import { bindComposition, unchangedForBindingRecovery } from './bindings.ts';
 import { CONFIGURED, PUBLIC_KEY, SUPABASE_URL, GUILD } from './config.ts';
-import { canonical, digest, move, paste, specRule } from './domain.ts';
+import { canonical, compositionIntent, digest, move, paste, specRule } from './domain.ts';
 import { compCommand, deleteCompCommand, specCommand, eventCommand, revision } from './commands.ts';
 import type { ArchivedRaid } from './archives.ts';
 import { readOutbox, writeOutbox, deviceId } from './outbox.ts';
@@ -196,6 +197,7 @@ export class Planner {
       this.bind();
       this.ops = readOutbox(this.user.id);
       this.loadDrafts();
+      this.recheckLegacyBindingRejections();
       this.loadNoteDrafts();
       this.phase = 'ready';
       this.emit();
@@ -367,7 +369,7 @@ export class Planner {
         this.detail = null;
       }
       if (!this.selected && this.events.length) await this.select(this.events[0].id);
-      this.error = '';
+      this.error = this.pendingConflict();
     } catch (e) {
       if (epoch === this.epoch) this.error = this.message(e);
     } finally {
@@ -410,7 +412,7 @@ export class Planner {
         }
         this.detail = { ...d, compositions: draft.compositions };
       } else this.detail = d;
-      this.error = '';
+      this.error = this.pendingConflict();
     } catch (e) {
       if (epoch === this.epoch && ticket === this.readTicket) this.error = this.message(e);
     } finally {
@@ -496,6 +498,22 @@ export class Planner {
       if (!op) {
         for (const [id, draft] of Object.entries(this.drafts)) {
           if (draft.conflict) continue;
+          if (draft.base.players.some((p) => p.characterId === undefined)) {
+            const fresh = await this.api.detail(id);
+            if (epoch !== this.epoch) return;
+            if (!unchangedForBindingRecovery(draft.base, fresh)) {
+              draft.conflict =
+                'The event changed on another client. Your draft is retained. Open SYNC to review it.';
+              this.error = draft.conflict;
+              this.persist();
+              continue;
+            }
+            draft.base = fresh;
+            draft.compositions = draft.compositions.map((c) => bindComposition(c, fresh.players));
+            if (this.detail?.eventId === id)
+              this.detail = { ...fresh, compositions: draft.compositions };
+            this.persist();
+          }
           const base = draft.base.compositions,
             desired = draft.compositions;
           // Remove cross-raid placements first, then fill destinations. Never duplicate a player.
@@ -582,19 +600,40 @@ export class Planner {
         await this.reconcile(op);
       }
       this.retryCount = 0;
-      this.error = '';
+      this.error = this.pendingConflict();
     } catch (e) {
       if (epoch !== this.epoch) return;
       const op = this.ops.find((o) => o.state === 'SENDING');
       if (op) {
-        if (e instanceof ApiError && [400, 403, 409, 422].includes(e.status))
+        if (
+          e instanceof ApiError &&
+          e.status === 400 &&
+          ['RESOLUTION_CHANGED', 'LINK_REVOKED'].includes(e.code)
+        ) {
+          let recovered = false;
+          try {
+            recovered = await this.recoverBinding(op, epoch);
+          } catch {
+            /* The rejected move stays local if a fresh, coherent read is unavailable. */
+          }
+          if (epoch !== this.epoch) return;
+          if (recovered) {
+            this.retryCount = 0;
+            this.error = this.pendingConflict();
+            return;
+          }
+          this.conflict(
+            op,
+            'The character link changed. Your move is retained. Open SYNC to review it; no central composition was overwritten.',
+          );
+        } else if (e instanceof ApiError && [400, 403, 409, 422].includes(e.status))
           this.conflict(op, this.message(e));
         else {
           op.state = e instanceof ApiError && e.status === 429 ? 'LOCAL_PENDING' : 'PENDING';
           op.reason = this.message(e);
         }
       }
-      this.error = this.message(e);
+      this.error = this.pendingConflict() || this.message(e);
       if (e instanceof ApiError && e.status === 429) {
         retryAt = e.retryAt;
         this.retryCount = 0;
@@ -624,6 +663,80 @@ export class Planner {
         );
     }
   }
+  pendingConflict() {
+    return (
+      this.ops.find((o) => ['CONFLICT', 'FAILED'].includes(o.state))?.reason ||
+      Object.values(this.drafts).find((d) => d.conflict)?.conflict ||
+      ''
+    );
+  }
+  recheckLegacyBindingRejections() {
+    if (!this.writeLease) return;
+    // Older builds stored only P0001, hiding the business reason. Re-submit the
+    // exact rejected envelope once, keeping its UUID/CAS; never guess its cause.
+    for (const op of this.ops) {
+      const draft = this.drafts[op.eventId];
+      if (
+        op.kind === 'comps' &&
+        op.state === 'CONFLICT' &&
+        !op.legacyRechecked &&
+        op.reason?.endsWith('(P0001)') &&
+        op.body.op?.command?.kind === 'DRAFT' &&
+        draft?.base.players.some((p) => p.characterId === undefined)
+      ) {
+        op.legacyRechecked = true;
+        op.state = 'LOCAL_PENDING';
+      }
+    }
+    this.persist();
+  }
+  async recoverBinding(op: Operation, epoch: number) {
+    const draft = this.drafts[op.eventId],
+      command = op.body.op?.command;
+    if (op.kind !== 'comps' || op.recoveryOf || command?.kind !== 'DRAFT' || !draft) return false;
+    const fresh = await this.api.detail(op.eventId);
+    if (
+      epoch !== this.epoch ||
+      !this.can('compositions.manage') ||
+      !unchangedForBindingRecovery(draft.base, fresh)
+    )
+      return false;
+    const rejected: Composition = {
+      id: command.compositionId,
+      eventId: command.eventId,
+      name: command.name,
+      format: command.format,
+      origin: command.originKey,
+      revision: op.body.op.expectedRevision,
+      slots: command.slots,
+      roleOverrides: command.roleOverrides,
+    };
+    const wire = await compCommand(rejected, fresh, this.user!.id);
+    if (epoch !== this.epoch) return false;
+    // This is a new request only after a definite HTTP 400. Unknown outcomes keep
+    // the original envelope/UUID. Placements and business intent are unchanged.
+    if (wire.command.intentHash !== command.intentHash) return false;
+    const rebound = draft.compositions.map((c) => bindComposition(c, fresh.players));
+    draft.base = fresh;
+    draft.compositions = rebound;
+    delete draft.conflict;
+    this.ops = this.ops.map((o) =>
+      o === op
+        ? {
+            ...o,
+            operationId: wire.operationId,
+            body: { op: wire },
+            state: 'LOCAL_PENDING',
+            recoveryOf: op.operationId,
+            reason: undefined,
+          }
+        : o,
+    );
+    if (this.detail?.eventId === op.eventId) this.detail = { ...fresh, compositions: rebound };
+    this.notice = 'Character link refreshed. Saving your move…';
+    this.persist();
+    return true;
+  }
   conflict(op: Operation, reason: string) {
     op.state = 'CONFLICT';
     op.reason = reason;
@@ -650,6 +763,7 @@ export class Planner {
       throw new ApiError(502, 'INVALID_ACK');
     const d = this.drafts[op.eventId];
     if (d) {
+      delete d.conflict;
       if (removing) {
         d.base.compositions = d.base.compositions.filter((item) => item.id !== c.compositionId);
         d.compositions = d.compositions.filter((item) => item.id !== c.compositionId);
@@ -1102,6 +1216,7 @@ export class Planner {
       if (this.writeLease) {
         this.ops = readOutbox(this.user.id);
         this.loadDrafts();
+        this.recheckLegacyBindingRejections();
         this.schedule();
         this.emit();
       }
@@ -1156,7 +1271,7 @@ export class Planner {
         o.reads = 0;
       }
     this.retryCount = 0;
-    this.error = '';
+    this.error = this.pendingConflict();
     this.schedule();
     void this.refreshIndex();
     if (this.archivesActive) void this.refreshArchives(true);
@@ -1185,6 +1300,6 @@ export class Planner {
   }
 }
 function compositionShape(c: Composition) {
-  return { name: c.name, format: c.format, slots: c.slots, roleOverrides: c.roleOverrides };
+  return compositionIntent(c);
 }
 export const planner = new Planner();

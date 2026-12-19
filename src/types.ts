@@ -9,6 +9,7 @@ export interface Player {
   class: string | null;
   spec: string | null;
   originalSpec: string | null;
+  characterId: string | null;
   status: Signup;
   revision: string;
   role: string;
@@ -71,4 +72,6 @@ export interface Operation {
   state: 'LOCAL_PENDING' | 'SENDING' | 'PENDING' | 'CONFLICT' | 'FAILED';
   reason?: string;
   reads?: number;
+  recoveryOf?: string;
+  legacyRechecked?: boolean;
 }

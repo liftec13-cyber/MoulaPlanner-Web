@@ -223,3 +223,97 @@ test('a pause received while obtaining the token is checked before sending', asy
   await assert.rejects(waiting, (e) => e instanceof ApiError && e.code === 'WAIT');
   assert.equal(calls, 0);
 });
+
+test('binding business reasons are preserved without exposing arbitrary database messages', async () => {
+  for (const message of ['RESOLUTION_CHANGED', 'LINK_REVOKED', 'private diagnostic text']) {
+    const api = new Api(
+      'https://unit.invalid',
+      'public',
+      async () => 'token',
+      async () => Response.json({ code: 'P0001', message }, { status: 400 }),
+    );
+    await assert.rejects(
+      api.rpc('event_comps_apply_v1', {}, false),
+      (e) =>
+        e instanceof ApiError &&
+        e.code === (message === 'private diagnostic text' ? 'P0001' : message),
+    );
+  }
+});
+
+test('detail reads coherent resolutions and caches the registry only under the central binding basis', async () => {
+  const { registrations, basis, EVENT } = await import('./fixtures.ts');
+  const character = 'cccccccc-cccc-4ccc-8ccc-000000000001';
+  let registryReads = 0,
+    head = '1',
+    char = character,
+    changed = false;
+  const api = new Api(
+    'https://unit.invalid',
+    'public',
+    async () => 'token',
+    async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      const body = JSON.parse(String(init?.body));
+      if (path.endsWith('/prof_characters_v1')) {
+        registryReads++;
+        return Response.json({
+          schema: 1,
+          characters: [{ id: char, guid: 'Player-1', realm: 'Test', class: 'WARRIOR' }],
+          next: null,
+        });
+      }
+      if (path.endsWith('/mpt_character_links_read_v1'))
+        return Response.json({
+          schema: 1,
+          guild: 'moulaplanner-1549887981014360166',
+          links: [
+            {
+              discordId: registrations[0].discord_user_id,
+              guid: 'Player-1',
+              realm: 'Test',
+              class: 'WARRIOR',
+              status: 'active',
+              revision: head,
+            },
+          ],
+        });
+      if (path.endsWith('/mpt_directory_v1')) return Response.json({ members: {} });
+      if (body.section_ === 'COMPOSITION' && changed) {
+        changed = false;
+        return Response.json({ status: 'SNAPSHOT_CHANGED' });
+      }
+      return Response.json({
+        status: 'OK',
+        token: 'coherent',
+        throughSequence: '1',
+        sourceBasis: { ...basis, resolutionHead: head },
+        nextKey: null,
+        documents:
+          body.section_ === 'REGISTRATIONS'
+            ? registrations
+            : body.section_ === 'RESOLUTIONS'
+              ? [
+                  {
+                    registration_id: registrations[0].id,
+                    character_id: char,
+                    eligibility: 'PROVISIONAL',
+                    link_revision: head,
+                  },
+                ]
+              : [],
+      });
+    },
+  );
+  assert.equal((await api.detail(EVENT)).players[0].characterId, character);
+  await api.detail(EVENT);
+  assert.equal(registryReads, 1);
+  head = '2';
+  char = 'cccccccc-cccc-4ccc-8ccc-000000000002';
+  changed = true;
+  assert.equal((await api.detail(EVENT)).players[0].characterId, char);
+  assert.equal(registryReads, 2);
+  api.reset();
+  await api.detail(EVENT);
+  assert.equal(registryReads, 3);
+});

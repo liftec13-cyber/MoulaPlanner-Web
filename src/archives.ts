@@ -37,6 +37,7 @@ export function archivePlayer(raw: Json): Player {
   return {
     id: raw.registrationId,
     person: null,
+    characterId: null,
     name: raw.wowName || raw.discordDisplayName || 'Unidentified signup',
     class: cls,
     spec,

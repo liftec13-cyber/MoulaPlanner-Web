@@ -1,6 +1,7 @@
 import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import type { EventDetail, Json, RaidEvent, StaffAccess } from './types.ts';
 import { GUILD } from './config.ts';
+import { bindPlayers } from './bindings.ts';
 import { ArchiveReader } from './archives.ts';
 import { verifyDocument, type Binding } from './trust.ts';
 import { normalizeComposition, normalizeEvent, normalizePlayer } from './domain.ts';
@@ -22,9 +23,13 @@ export class ApiError extends Error {
             ? 'Your permissions no longer allow this action.'
             : status === 401
               ? 'Sign in again to continue.'
-              : code === 'SNAPSHOT_CHANGED'
-                ? 'The event changed during refresh. Please retry.'
-                : 'The server did not confirm the request. Your changes are retained.',
+              : ['RESOLUTION_CHANGED', 'LINK_REVOKED'].includes(code)
+                ? 'The character link changed. Your move is retained; the event must be refreshed.'
+                : code === 'BINDINGS_UNAVAILABLE'
+                  ? 'Character links could not be verified. Your changes are retained. Please retry the connection.'
+                  : code === 'SNAPSHOT_CHANGED'
+                    ? 'The event changed during refresh. Please retry.'
+                    : 'The server did not confirm the request. Your changes are retained.',
     );
   }
 }
@@ -35,6 +40,7 @@ export class Api {
   );
   binding: Binding | null = null;
   highest = new Map<string, bigint>();
+  characterRegistry: { key: string; characters: Json[]; links: Json[] } | null = null;
   pauseUntil = 0;
   generation = 0;
   pauses = new Map<string, number>();
@@ -57,6 +63,7 @@ export class Api {
   reset() {
     this.generation++;
     this.archives.clear();
+    this.characterRegistry = null;
     this.pauseUntil = 0;
     this.pauses.clear();
     this.binding = null;
@@ -105,10 +112,12 @@ export class Api {
     if (!response.ok) {
       let until = 0,
         pauseScope = 'global';
-      const code = String(data.code || data.message || data.status || 'REQUEST_FAILED').slice(
-        0,
-        128,
-      );
+      const business = ['RESOLUTION_CHANGED', 'LINK_REVOKED'].includes(data.message)
+        ? data.message
+        : null;
+      const code = String(
+        business || data.code || data.message || data.status || 'REQUEST_FAILED',
+      ).slice(0, 128);
       if (response.status === 429) {
         // Only the application's known per-action limiter is isolated. Unknown
         // gateway/platform limits continue to pause all requests.
@@ -219,10 +228,54 @@ export class Api {
       cursor: r.through,
     };
   }
+  async registry(key: string) {
+    if (this.characterRegistry?.key === key) return this.characterRegistry;
+    const generation = this.generation;
+    const links = await this.rpc('mpt_character_links_read_v1');
+    if (
+      links.schema !== 1 ||
+      links.guild !== 'moulaplanner-' + GUILD ||
+      !Array.isArray(links.links) ||
+      links.links.length > 2048
+    )
+      throw new ApiError(502, 'BINDINGS_UNAVAILABLE');
+    const characters: Json[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < 12; page++) {
+      const r = await this.rpc('prof_characters_v1', { g: GUILD, after_id: after, n: 200 });
+      if (r.schema !== 1 || !Array.isArray(r.characters) || r.characters.length > 200)
+        throw new ApiError(502, 'BINDINGS_UNAVAILABLE');
+      characters.push(...r.characters);
+      if (characters.length > 2200) throw new ApiError(413, 'BINDINGS_UNAVAILABLE');
+      if (!r.next) {
+        if (generation !== this.generation) throw new ApiError(401, 'SESSION_CHANGED');
+        return (this.characterRegistry = { key, characters, links: links.links });
+      }
+      if (typeof r.next !== 'string' || (after && r.next <= after))
+        throw new ApiError(502, 'BINDINGS_UNAVAILABLE');
+      after = r.next;
+    }
+    throw new ApiError(413, 'BINDINGS_UNAVAILABLE');
+  }
   async detail(eventId: string): Promise<EventDetail> {
     for (let attempt = 0; ; attempt++) {
       try {
         const r = await this.section('REGISTRATIONS', eventId, null);
+        const resolutions = await this.section('RESOLUTIONS', eventId, r.token);
+        let registry: { characters: Json[]; links: Json[] } = { characters: [], links: [] };
+        if (resolutions.documents.some((r) => r.character_id)) {
+          try {
+            registry = await this.registry(
+              JSON.stringify([resolutions.basis.configRevision, resolutions.basis.resolutionHead]),
+            );
+          } catch (e) {
+            if (e instanceof ApiError && e.status === 403)
+              throw new ApiError(403, 'BINDINGS_UNAVAILABLE');
+            throw e;
+          }
+        }
+        // The token includes the character registry and links: this final read
+        // refuses mixed snapshots if a link changed during the registry reads.
         const c = await this.section('COMPOSITION', eventId, r.token);
         let directory: Json = {};
         try {
@@ -242,7 +295,12 @@ export class Api {
               m.discordUserId || m.discord_user_id,
               m.nickname || m.globalDisplayName || m.username,
             );
-        const players = r.documents.map((p) => normalizePlayer(p, names));
+        const players = bindPlayers(
+          r.documents.map((p) => normalizePlayer(p, names)),
+          resolutions.documents,
+          registry.characters,
+          registry.links,
+        );
         return {
           eventId,
           players,

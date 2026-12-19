@@ -1,4 +1,5 @@
 import { GUILD, CATEGORY } from './config.ts';
+import { bindComposition } from './bindings.ts';
 import { canonical, digest, compositionIntent, parisToUtc, specRule } from './domain.ts';
 import type { Composition, EventDetail, Json, Player, RaidEvent } from './types.ts';
 let lastRevision = 0;
@@ -15,6 +16,7 @@ export const revision = () => {
   return String(lastRevision);
 };
 export async function compCommand(c: Composition, d: EventDetail, owner: string) {
+  c = bindComposition(c, d.players);
   const operationId = crypto.randomUUID();
   const op = {
     contract: 'MPCOMP_OP_V1',
