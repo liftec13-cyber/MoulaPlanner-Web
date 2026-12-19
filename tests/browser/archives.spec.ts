@@ -96,6 +96,8 @@ test('unsaved Staff Note draft survives reload; a newer central note requires re
   const note = s.model.notes.get(ARCHIVE)!;
   note.text = 'Changed by another staff';
   note.revision = '2';
+  await page.clock.install();
+  await page.clock.fastForward(66000);
   await page.getByRole('button', { name: 'Save Note', exact: true }).click();
   await expect(page.getByText('The central version changed.', { exact: false })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Staff Note', exact: true })).toHaveValue(
@@ -257,4 +259,123 @@ test('revoked archive reads hide previously displayed frozen data and staff note
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByText('Frozen Arden', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Staff Note', exact: true })).toHaveCount(0);
+});
+
+test('opening note, menus and saving reuses one verified staff read within its window', async ({
+  page,
+}) => {
+  const s = await setup(page, { strictStaffReads: true });
+  await open(page);
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Staff Note', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Archive Frozen Hyjal', exact: true })
+    .click({ button: 'right' });
+  await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toBeEnabled();
+  await page.locator('.context-backdrop').click({ position: { x: 2, y: 2 } });
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'Staff Note', exact: true })
+    .fill('One state read, protected write');
+  await page.getByRole('button', { name: 'Save Note', exact: true }).click();
+  await expect.poll(() => s.model.notes.get(ARCHIVE)!.text).toBe('One state read, protected write');
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(1);
+  await expect(
+    page.getByText('Staff information refresh is paused.', { exact: false }),
+  ).toHaveCount(0);
+});
+
+test('staff STATE cooldown does not block composition edits and recovers automatically', async ({
+  page,
+}) => {
+  const s = await setup(page, { limitStaffStateOnce: true });
+  await open(page);
+  await expect(
+    page.getByText('Staff information refresh is paused.', { exact: false }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Event', exact: true }).click();
+  await page.getByRole('button', { name: 'Comps', exact: true }).click();
+  await page.locator('.reserve-player').filter({ hasText: 'Borin' }).click();
+  await page.getByLabel('RAID A group 2 slot 1', { exact: true }).click();
+  await expect.poll(() => s.model.writes).toBe(1);
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(1);
+  await page.getByRole('button', { name: 'Archives', exact: true }).click();
+  await page.clock.install();
+  await page.clock.fastForward(11000);
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Staff Note', exact: true })).toHaveValue(
+    'Private staff instruction',
+  );
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(2);
+});
+
+test('a throttled receipt is retried without resending the accepted archive command', async ({
+  page,
+}) => {
+  const s = await setup(page, { limitStaffReceiptOnce: true });
+  await open(page);
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Staff Note', exact: true }).fill('Accepted once');
+  await page.getByRole('button', { name: 'Save Note', exact: true }).click();
+  await expect.poll(() => s.model.staffReceiptLimited).toBeTruthy();
+  await expect
+    .poll(
+      () =>
+        s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'RECEIPTS')
+          .length,
+      { timeout: 20000 },
+    )
+    .toBe(2);
+  expect(s.calls.filter((c) => c.body.intent?.kind === 'STAFF_NOTE')).toHaveLength(1);
+  await expect(page.getByLabel('Synchronization details')).toHaveText('SYNC');
+});
+
+test('staff read cooldown survives reload without delaying sign-in or losing note drafts', async ({
+  page,
+}) => {
+  const s = await setup(page, { limitStaffStateOnce: true });
+  await open(page);
+  await expect.poll(() => s.model.staffStateLimited).toBeTruthy();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Archives', exact: true })).toBeVisible();
+  await open(page);
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(1);
+  await page.clock.install();
+  await page.clock.fastForward(11000);
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
+  await expect(page.getByRole('textbox', { name: 'Staff Note', exact: true })).toBeVisible();
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(2);
+});
+
+test('staff read network failures do not cause a retry on every timer tick', async ({ page }) => {
+  const s = await setup(page, { staffUnavailable: true });
+  await open(page);
+  await expect(
+    page.getByText('The server did not confirm the request.', { exact: false }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
+  await page.clock.install();
+  await page.clock.fastForward(11000);
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(1);
+  await page.clock.fastForward(31000);
+  await expect
+    .poll(
+      () =>
+        s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE')
+          .length,
+    )
+    .toBe(2);
 });

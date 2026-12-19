@@ -1,9 +1,18 @@
-# MoulaPlanner Web — 0.2.0
+# MoulaPlanner Web — 0.2.1
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Correctif 0.2.1 — attente de synchronisation
+
+- Les lectures identiques des droits et notes staff sont regroupées ; le document signé est réutilisé pendant la fenêtre de lecture, lié au compte et au profil, sans prolonger son expiration.
+- Les pauses explicites des lectures staff et des reçus sont indépendantes des commandes et des déplacements de composition. Une limite inconnue de la plateforme conserve sa pause globale.
+- Retry-After reste respecté, même après rechargement. La reprise utilise le même UUID d'opération et ne renvoie pas une commande déjà acceptée pour relire son résultat.
+- Les lectures staff reprennent automatiquement après la pause ; les échecs réseau sont espacés pour éviter les demandes répétées chaque seconde.
+- Les compositions conservent leur lecture toutes les 30 secondes. Aucun quota, droit, fonction serveur ou fichier MPD/MPT natif modifié.
+- 31 tests unitaires/API/signatures/CORS et 47 parcours navigateur passent. Le serveur réel a été consulté en lecture seule ; aucune action métier ni publication Discord de test effectuée.
 
 ## Archives — 0.2.0
 

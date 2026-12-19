@@ -137,3 +137,89 @@ test('registration reads use the existing native snapshot with unchanged coheren
   assert.equal(calls[1].path, '/rest/v1/rpc/mpd_web_snapshot_v1');
   assert.equal(calls[1].body.token_, 'native-token');
 });
+
+test('known staff STATE limit leaves compositions and receipts available', async () => {
+  const paths: string[] = [];
+  const api = new Api(
+    'https://unit.invalid',
+    'public',
+    async () => 'token',
+    async (url) => {
+      paths.push(String(url));
+      return String(url).endsWith('/moula-registration-staff') && paths.length === 1
+        ? new Response('{"status":"READ_RATE_LIMIT"}', {
+            status: 429,
+            headers: { 'retry-after': '120' },
+          })
+        : Response.json({ status: 'ACK' });
+    },
+  );
+  await assert.rejects(
+    api.edge('moula-registration-staff', { action: 'STATE' }, true),
+    (e) => e instanceof ApiError && e.scope === 'staff:STATE' && e.retryAt > Date.now() + 119000,
+  );
+  assert.equal(api.pauseUntil, 0);
+  await assert.rejects(api.edge('moula-registration-staff', { action: 'STATE' }, true));
+  await api.rpc('event_comps_apply_v1', { op: {} }, false);
+  await api.edge('moula-registration-staff', { action: 'RECEIPTS' }, true);
+  assert.equal(paths.length, 3);
+});
+
+test('receipt limit has a short independent fallback; explicit Retry-After wins', async () => {
+  for (const header of [null, '120']) {
+    const api = new Api(
+      'https://unit.invalid',
+      'public',
+      async () => 'token',
+      async () =>
+        new Response('{"status":"READ_RATE_LIMIT"}', {
+          status: 429,
+          headers: header ? { 'retry-after': header } : {},
+        }),
+    );
+    await assert.rejects(api.edge('moula-registration-staff', { action: 'RECEIPTS' }, true));
+    const remaining =
+      api.retryAt('/functions/v1/moula-registration-staff', { action: 'RECEIPTS' }) - Date.now();
+    assert.ok(remaining > (header ? 119000 : 4000) && remaining <= (header ? 120000 : 5000));
+    assert.equal(api.retryAt('/functions/v1/moula-registration-staff', { action: 'COMMAND' }), 0);
+    assert.equal(api.pauseUntil, 0);
+  }
+});
+
+test('unknown platform limit remains global and late shorter pauses cannot shorten it', async () => {
+  const api = new Api(
+    'https://unit.invalid',
+    'public',
+    async () => 'token',
+    async () =>
+      new Response('{"status":"BUSY"}', { status: 429, headers: { 'retry-after': '120' } }),
+  );
+  await assert.rejects(api.edge('moula-registration-staff', { action: 'STATE' }, true));
+  assert.ok(api.pauseUntil > Date.now() + 119000);
+  await assert.rejects(api.rpc('event_comps_apply_v1', {}, false));
+  api.reset();
+  assert.equal(api.pauseUntil, 0);
+  assert.equal(api.pauses.size, 0);
+});
+
+test('a pause received while obtaining the token is checked before sending', async () => {
+  let release!: (v: string) => void,
+    calls = 0;
+  const api = new Api(
+    'https://unit.invalid',
+    'public',
+    () =>
+      new Promise((r) => {
+        release = r;
+      }),
+    async () => {
+      calls++;
+      return Response.json({});
+    },
+  );
+  const waiting = api.rpc('event_comps_apply_v1', {}, false);
+  api.pauseUntil = Date.now() + 10000;
+  release('token');
+  await assert.rejects(waiting, (e) => e instanceof ApiError && e.code === 'WAIT');
+  assert.equal(calls, 0);
+});

@@ -38,6 +38,10 @@ export async function setup(
     noteReadDenied?: boolean;
     noteWriteDenied?: boolean;
     rejectNoteOnce?: boolean;
+    strictStaffReads?: boolean;
+    limitStaffStateOnce?: boolean;
+    limitStaffReceiptOnce?: boolean;
+    staffUnavailable?: boolean;
   } = {},
 ) {
   const calls: { name: string; body: any }[] = [],
@@ -55,6 +59,10 @@ export async function setup(
       archivesVersion: 1,
       rejectedNote: false,
       archiveReadDenied: false,
+      staffStateAt: 0,
+      staffStateVersion: 0,
+      staffStateLimited: false,
+      staffReceiptLimited: false,
       notes: new Map(
         initialArchives().map((r) => [
           r.eventId,
@@ -434,6 +442,25 @@ export async function setup(
       );
     }
     if (name === 'moula-registration-staff') {
+      if (body.action === 'STATE') {
+        if (opts.staffUnavailable) return ok({ status: 'UNAVAILABLE' }, 503);
+        if (opts.limitStaffStateOnce && !model.staffStateLimited) {
+          model.staffStateLimited = true;
+          return ok({ status: 'READ_RATE_LIMIT' }, 429, { 'retry-after': '10' });
+        }
+        if (
+          opts.strictStaffReads &&
+          Date.now() - model.staffStateAt < 60000 &&
+          model.staffStateVersion === model.archivesVersion
+        )
+          return ok({ status: 'READ_RATE_LIMIT' }, 429, { 'retry-after': '60' });
+        model.staffStateAt = Date.now();
+        model.staffStateVersion = model.archivesVersion;
+      }
+      if (body.action === 'RECEIPTS' && opts.limitStaffReceiptOnce && !model.staffReceiptLimited) {
+        model.staffReceiptLimited = true;
+        return ok({ status: 'READ_RATE_LIMIT' }, 429, { 'retry-after': '3' });
+      }
       if (body.action === 'COMMAND') {
         const i = body.intent;
         model.receipts.push({
@@ -499,7 +526,8 @@ export async function setup(
             });
             event.archive.state = 'ARCHIVED';
           }
-          model.archivesVersion++;
+          // Staff notes are private and do not republish the public archive snapshot.
+          if (i.kind !== 'STAFF_NOTE') model.archivesVersion++;
         }
         if (i.contract === 'MPCOMPS_SPEC_OP_V1') {
           const r = model.regs.find((r) => r.id === i.registrationId)!;

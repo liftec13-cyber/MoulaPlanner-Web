@@ -59,6 +59,9 @@ export class Planner {
   copy: LocalCopy | null = null;
   lifecycle: Json | null = null;
   staffDocument: Json | null = null;
+  staffStateAt = 0;
+  staffRetryAt = 0;
+  staffRead: { epoch: number; promise: Promise<Json> } | null = null;
   listeners = new Set<() => void>();
   version = 0;
   epoch = 0;
@@ -86,9 +89,19 @@ export class Planner {
   };
   snapshot = () => this.version;
   constructor() {
-    this.api.onPause = (t) => {
-      this.cooldown = t;
-      if (this.ownerScope) localStorage.setItem('moula-web:pause:1:' + this.ownerScope, String(t));
+    this.api.onPause = (t, scope) => {
+      if (scope === 'global') {
+        this.cooldown = t;
+        if (this.ownerScope)
+          localStorage.setItem('moula-web:pause:1:' + this.ownerScope, String(t));
+      } else {
+        if (scope === 'staff:STATE') this.staffRetryAt = t;
+        if (this.ownerScope)
+          localStorage.setItem(
+            'moula-web:pauses:1:' + this.ownerScope,
+            JSON.stringify(Object.fromEntries(this.api.pauses)),
+          );
+      }
       this.emit();
     };
   }
@@ -138,12 +151,28 @@ export class Planner {
     this.archivesError = '';
     this.lifecycle = null;
     this.staffDocument = null;
+    this.staffStateAt = 0;
+    this.staffRetryAt = 0;
+    this.staffRead = null;
     this.ops = [];
     this.drafts = {};
     this.copy = null;
     this.phase = session ? 'loading' : 'signedOut';
     this.emit();
     if (!session || !client) return;
+    try {
+      const pauses = JSON.parse(
+        localStorage.getItem('moula-web:pauses:1:' + session.user.id) || '{}',
+      );
+      for (const scope of ['staff:STATE', 'staff:RECEIPTS', 'staff:COMMAND']) {
+        const t = pauses?.[scope];
+        if (Number.isFinite(t) && t > Date.now() && t <= Date.now() + 86400000)
+          this.api.pauses.set(scope, t);
+      }
+      this.staffRetryAt = this.api.pauses.get('staff:STATE') || 0;
+    } catch {
+      /* Invalid local cooldown data cannot authorize a request. */
+    }
     const until = Number(localStorage.getItem('moula-web:pause:1:' + session.user.id) || 0);
     if (until > Date.now()) {
       this.cooldown = until;
@@ -226,6 +255,9 @@ export class Planner {
     this.detail = null;
     this.lifecycle = null;
     this.staffDocument = null;
+    this.staffStateAt = 0;
+    this.staffRetryAt = 0;
+    this.staffRead = null;
     this.drafts = {};
     this.ops = [];
     this.copy = null;
@@ -347,7 +379,8 @@ export class Planner {
     this.selected = id;
     this.detail = null;
     this.lifecycle = null;
-    this.staffDocument = null;
+    // The verified staff document covers all events for this same account/profile.
+    // Changing the selected event must not cause another rate-limited STATE read.
     this.emit();
     await this.refreshDetail();
   }
@@ -449,6 +482,7 @@ export class Planner {
     }
     this.busy = true;
     const epoch = this.epoch;
+    let retryAt = 0;
     try {
       await this.rights();
       let op = this.ops.find(
@@ -550,7 +584,10 @@ export class Planner {
         }
       }
       this.error = this.message(e);
-      this.retryCount++;
+      if (e instanceof ApiError && e.status === 429) {
+        retryAt = e.retryAt;
+        this.retryCount = 0;
+      } else this.retryCount++;
       this.persist();
     } finally {
       this.busy = false;
@@ -564,11 +601,14 @@ export class Planner {
         this.schedule(
           Math.max(
             this.api.pauseUntil - Date.now() + 100,
+            retryAt - Date.now() + 100,
             Object.values(this.drafts).some((d) => !d.conflict)
               ? 350
-              : this.ops.some((o) => o.kind !== 'comps')
-                ? 15000
-                : [500, 2000, 5000, 15000, 30000][this.retryCount] || 30000,
+              : retryAt > Date.now()
+                ? 0
+                : this.ops.some((o) => o.kind !== 'comps')
+                  ? 15000
+                  : [500, 2000, 5000, 15000, 30000][this.retryCount] || 30000,
           ),
         );
     }
@@ -642,13 +682,61 @@ export class Planner {
     this.emit();
     return d;
   }
-  async staffContext() {
-    const p = await this.readProfile();
+  async staffContext(confirmedChange = false): Promise<Json> {
     const epoch = this.epoch;
-    const d = await this.api.staffState(p);
+    const p = await this.readProfile();
     if (epoch !== this.epoch) throw Error('Session changed');
-    this.staffDocument = d;
-    return d;
+    if (this.staffRead?.epoch === epoch) return this.staffRead.promise;
+    const cached = this.staffDocument;
+    const valid =
+      cached &&
+      cached.recipientUserId === this.user?.id &&
+      cached.configRevision === this.api.binding?.config &&
+      cached.sourceId === p.sourceId &&
+      cached.actorGuid === p.guid &&
+      cached.realm === p.realm &&
+      Date.parse(cached.expiresAt) > Date.now() + 60000;
+    const paused = Math.max(
+      this.staffRetryAt,
+      this.api.retryAt('/functions/v1/moula-registration-staff', { action: 'STATE' }),
+    );
+    if (
+      valid &&
+      (paused > Date.now() || (!confirmedChange && Date.now() - this.staffStateAt < 65000))
+    )
+      return cached;
+    if (paused > Date.now()) throw new ApiError(429, 'WAIT', paused, 'staff:STATE');
+    const promise = (async () => {
+      try {
+        const d = await this.api.staffState(p);
+        if (epoch !== this.epoch) throw Error('Session changed');
+        this.staffDocument = d;
+        this.staffStateAt = Date.now();
+        this.staffRetryAt = 0;
+        return d;
+      } catch (e) {
+        if (
+          epoch === this.epoch &&
+          e instanceof ApiError &&
+          e.status === 429 &&
+          e.scope === 'staff:STATE'
+        ) {
+          this.staffRetryAt = e.retryAt;
+          if (valid) return cached;
+        } else if (epoch === this.epoch) {
+          if (e instanceof ApiError && [401, 403].includes(e.status)) {
+            this.staffDocument = null;
+            this.staffStateAt = 0;
+            this.accessAt = 0;
+          } else this.staffRetryAt = Date.now() + 30000;
+        }
+        throw e;
+      } finally {
+        if (this.staffRead?.epoch === epoch) this.staffRead = null;
+      }
+    })();
+    this.staffRead = { epoch, promise };
+    return promise;
   }
   async changeSpec(player: Player, spec: string) {
     if (spec === player.spec) return;
@@ -749,7 +837,7 @@ export class Planner {
         !this.staffDocument ||
         Date.parse(this.staffDocument.expiresAt) <= Date.now() + 60000
       )
-        await this.staffContext();
+        await this.staffContext(!!previous && previous !== this.api.archives.lastHead);
       if (epoch === this.epoch) this.archivesError = '';
     } catch (e) {
       if (epoch === this.epoch) {
@@ -1002,7 +1090,17 @@ export class Planner {
         this.error = this.message(e);
         this.emit();
       });
-    if (second % 30 === 0 && this.archivesActive) void this.refreshArchives();
+    if (
+      this.archivesActive &&
+      !this.archivesBusy &&
+      !this.staffRead &&
+      ((this.staffRetryAt && Date.now() >= this.staffRetryAt) ||
+        (this.archiveNotesActive &&
+          Date.now() - this.staffStateAt >= 65000 &&
+          Date.now() >= this.staffRetryAt))
+    )
+      void this.refreshArchives(true);
+    else if (second % 30 === 0 && this.archivesActive) void this.refreshArchives();
     if (second % 30 === 0 && !this.readBusy) {
       this.readBusy = true;
       const epoch = this.epoch;

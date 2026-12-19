@@ -9,12 +9,15 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     public retryAt = 0,
+    public scope = 'global',
   ) {
     super(
       code === 'PGRST202'
         ? 'The web app is not activated yet. Please contact an officer.'
         : status === 429
-          ? 'Server limit reached. Your changes are retained.'
+          ? scope === 'staff:STATE'
+            ? 'Staff information refresh is paused. Your changes are retained.'
+            : 'Server limit reached. Your changes are retained.'
           : status === 403
             ? 'Your permissions no longer allow this action.'
             : status === 401
@@ -34,7 +37,17 @@ export class Api {
   highest = new Map<string, bigint>();
   pauseUntil = 0;
   generation = 0;
-  onPause: (until: number) => void = () => {};
+  pauses = new Map<string, number>();
+  onPause: (until: number, scope: string) => void = () => {};
+  requestScope(path: string, body: Json) {
+    return path === '/functions/v1/moula-registration-staff' &&
+      ['STATE', 'RECEIPTS', 'COMMAND'].includes(body.action)
+      ? 'staff:' + body.action
+      : 'global';
+  }
+  retryAt(path: string, body: Json) {
+    return Math.max(this.pauseUntil, this.pauses.get(this.requestScope(path, body)) || 0);
+  }
   constructor(
     readonly url: string,
     readonly key: string,
@@ -45,14 +58,23 @@ export class Api {
     this.generation++;
     this.archives.clear();
     this.pauseUntil = 0;
+    this.pauses.clear();
     this.binding = null;
     this.highest.clear();
   }
   async call(path: string, body: Json, read = false): Promise<Json> {
-    if (Date.now() < this.pauseUntil) throw new ApiError(429, 'WAIT', this.pauseUntil);
+    const scope = this.requestScope(path, body);
+    const checkPause = () => {
+      const until = this.retryAt(path, body);
+      if (Date.now() < until)
+        throw new ApiError(429, 'WAIT', until, this.pauseUntil >= until ? 'global' : scope);
+    };
+    checkPause();
     const version = this.generation;
     const token = await this.token();
+    if (version !== this.generation) throw new ApiError(401, 'SESSION_CHANGED');
     if (!token) throw new ApiError(401, 'AUTH_REQUIRED');
+    checkPause();
     let response: Response;
     try {
       response = await this.http(this.url + path, {
@@ -81,24 +103,35 @@ export class Api {
       throw new ApiError(502, 'INVALID_RESPONSE');
     }
     if (!response.ok) {
-      let until = 0;
+      let until = 0,
+        pauseScope = 'global';
+      const code = String(data.code || data.message || data.status || 'REQUEST_FAILED').slice(
+        0,
+        128,
+      );
       if (response.status === 429) {
+        // Only the application's known per-action limiter is isolated. Unknown
+        // gateway/platform limits continue to pause all requests.
+        if (
+          scope !== 'global' &&
+          ['READ_RATE_LIMIT', 'STAFF_RATE_LIMIT', 'RECEIPTS_RATE_LIMIT'].includes(code)
+        )
+          pauseScope = scope;
+        const fallback = pauseScope === 'staff:RECEIPTS' ? 5 : 65;
         const h = response.headers.get('retry-after');
         const seconds =
           h && Number.isFinite(Number(h))
             ? Number(h)
             : h
               ? Math.max(0, (Date.parse(h) - Date.now()) / 1000)
-              : 65;
-        until = Date.now() + Math.min(86400, Math.max(1, seconds || 65)) * 1000;
-        this.pauseUntil = until;
-        this.onPause(until);
+              : fallback;
+        until = Date.now() + Math.min(86400, Math.max(1, seconds || fallback)) * 1000;
+        if (pauseScope === 'global') this.pauseUntil = Math.max(this.pauseUntil, until);
+        else this.pauses.set(pauseScope, Math.max(this.pauses.get(pauseScope) || 0, until));
+        until = pauseScope === 'global' ? this.pauseUntil : this.pauses.get(pauseScope)!;
+        this.onPause(until, pauseScope);
       }
-      throw new ApiError(
-        response.status,
-        String(data.code || data.message || data.status || 'REQUEST_FAILED').slice(0, 128),
-        until,
-      );
+      throw new ApiError(response.status, code, until, pauseScope);
     }
     return data;
   }
