@@ -3,6 +3,7 @@ import { planner as p } from './planner.ts';
 import { DEFAULT_PUBLICATION_MESSAGE, PUBLICATION_MESSAGE_LIMIT } from './publication-message.ts';
 import { CalendarEvent } from './CalendarEvent.tsx';
 import { Archives } from './Archives.tsx';
+import { initialTouchMode, useTouchPlayer } from './touch.ts';
 import { Modal } from './Modal.tsx';
 import { asset } from './config.ts';
 import {
@@ -57,6 +58,7 @@ function Trace({ comp }: { comp: Composition }) {
 }
 export default function App() {
   useSyncExternalStore(p.subscribe, p.snapshot);
+  const [touchMode, setTouchMode] = useState(initialTouchMode);
   const [section, setSection] = useState('event'),
     [tab, setTab] = useState('calendar'),
     [format, setFormat] = useState<Format>(20),
@@ -250,7 +252,7 @@ export default function App() {
       </main>
     );
   return (
-    <div className="app-shell">
+    <div className={'app-shell' + (touchMode ? ' touch-mode' : '')}>
       <header className="topbar">
         <div className="brand">
           <img src={asset('Brand/MoulaPLogo2')} alt="" />
@@ -273,14 +275,33 @@ export default function App() {
             <Icon name="inbox" /> Archives
           </button>
         </nav>
-        <div className="account">
-          <strong>
-            {p.user?.user_metadata.custom_claims?.global_name ||
-              p.user?.user_metadata.full_name ||
-              p.user?.user_metadata.name ||
-              'Discord'}
-          </strong>
-          <span>Connected</span>
+        <div className="account-controls">
+          <button
+            className={'mobile-mode-button' + (touchMode ? ' selected' : '')}
+            aria-pressed={touchMode}
+            onClick={() => {
+              const next = !touchMode;
+              setTouchMode(next);
+              setPicked(null);
+              setMenu(null);
+              try {
+                localStorage.setItem('moula-web:touch-mode:1', next ? 'on' : 'off');
+              } catch {
+                /* Optional preference. */
+              }
+            }}
+          >
+            MOBILE
+          </button>
+          <div className="account">
+            <strong>
+              {p.user?.user_metadata.custom_claims?.global_name ||
+                p.user?.user_metadata.full_name ||
+                p.user?.user_metadata.name ||
+                'Discord'}
+            </strong>
+            <span>Connected</span>
+          </div>
         </div>
         <button onClick={() => act(() => p.logout())}>Sign out</button>
         <button
@@ -434,6 +455,19 @@ export default function App() {
               </button>
             </div>
           </div>
+          {touchMode && p.detail && (
+            <div className="mobile-guide" role="status">
+              {picked ? (
+                <>
+                  Selected:{' '}
+                  <strong>{p.detail.players.find((player) => player.id === picked)?.name}</strong>.
+                  Tap a destination slot to place or swap. Tap the selected player again to cancel.
+                </>
+              ) : (
+                <>Tap a player, then tap a slot. Long-press a player to change specialization.</>
+              )}
+            </div>
+          )}
           {p.loading && !p.detail ? (
             <div className="empty-state">Loading the selected event…</div>
           ) : p.detail ? (
@@ -443,6 +477,7 @@ export default function App() {
                   <RaidCard
                     key={comp.id}
                     comp={comp}
+                    touchMode={touchMode}
                     picked={picked}
                     setPicked={setPicked}
                     openSpecs={openSpecs}
@@ -464,6 +499,7 @@ export default function App() {
                 )}
               </section>
               <Reserve
+                touchMode={touchMode}
                 format={format}
                 openSpecs={openSpecs}
                 picked={picked}
@@ -642,18 +678,21 @@ type OpenSpecs = (
   e: { clientX: number; clientY: number; preventDefault: () => void },
 ) => void;
 function RaidCard({
+  touchMode,
   comp,
   picked,
   setPicked,
   openSpecs,
   act,
 }: {
+  touchMode: boolean;
   comp: Composition;
   picked: string | null;
   setPicked: (v: string | null) => void;
   openSpecs: OpenSpecs;
   act: Act;
 }) {
+  const touch = useTouchPlayer(touchMode, openSpecs);
   const detail = p.detail!,
     players = detail.players,
     placed = comp.slots
@@ -761,7 +800,13 @@ function RaidCard({
                     tabIndex={0}
                     aria-label={`${comp.name} group ${group} slot ${slot}${player ? ' ' + player.name : ''}`}
                     className={'player-slot ' + (picked === player?.id ? 'picked' : '')}
-                    draggable={!!player && p.can('compositions.manage') && movable(player)}
+                    draggable={
+                      !touchMode && !!player && p.can('compositions.manage') && movable(player)
+                    }
+                    onPointerDown={(e) => touch.start(e, player)}
+                    onPointerMove={touch.move}
+                    onPointerUp={touch.end}
+                    onPointerCancel={touch.cancel}
                     onDragStart={(e) => {
                       if (player) {
                         e.dataTransfer.setData('application/x-moula-player', player.id);
@@ -774,6 +819,11 @@ function RaidCard({
                       if (player) openSpecs(player, e);
                     }}
                     onClick={() => {
+                      if (touch.consume()) return;
+                      if (touchMode && player?.id === picked) {
+                        setPicked(null);
+                        return;
+                      }
                       if (picked) {
                         act(() => p.move(picked, comp.format, comp.id, group, slot));
                         setPicked(null);
@@ -920,6 +970,7 @@ function CompositionActions({
   );
 }
 function Reserve({
+  touchMode,
   format,
   openSpecs,
   picked,
@@ -931,7 +982,9 @@ function Reserve({
   picked: string | null;
   setPicked: (v: string | null) => void;
   act: Act;
+  touchMode: boolean;
 }) {
+  const touch = useTouchPlayer(touchMode, openSpecs);
   const [search, setSearch] = useState(''),
     [sort, setSort] = useState('Role');
   const players = reserve(p.detail!, format)
@@ -999,11 +1052,16 @@ function Reserve({
                 className={'reserve-player ' + (picked === player.id ? 'picked' : '')}
                 role="button"
                 tabIndex={0}
-                draggable={p.can('compositions.manage') && movable(player)}
+                draggable={!touchMode && p.can('compositions.manage') && movable(player)}
+                onPointerDown={(e) => touch.start(e, player)}
+                onPointerMove={touch.move}
+                onPointerUp={touch.end}
+                onPointerCancel={touch.cancel}
                 onDragStart={(e) => {
                   e.dataTransfer.setData('application/x-moula-player', player.id);
                 }}
                 onClick={() => {
+                  if (touch.consume()) return;
                   if (movable(player)) setPicked(picked === player.id ? null : player.id);
                 }}
                 onContextMenu={(e) => openSpecs(player, e)}

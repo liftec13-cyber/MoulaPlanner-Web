@@ -2156,3 +2156,293 @@ small {
   font-size: 11px;
   color: #8296b1;
 }
+
+/* The same staff workspace with touch controls; no separate data or synchronization. */
+.account-controls {
+  margin-left: auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account-controls .account {
+  margin-left: 0;
+}
+.mobile-mode-button {
+  font-size: 11px;
+  padding: 8px 10px;
+}
+.mobile-guide {
+  position: sticky;
+  top: 4px;
+  z-index: 5;
+  border-left: 3px solid #f02d4b;
+  background: #151b24;
+  padding: 10px;
+  margin-bottom: 12px;
+  color: #b4bbc6;
+  font-size: 12px;
+  line-height: 1.55;
+  box-shadow: 0 3px 10px #0005;
+}
+.mobile-guide strong {
+  color: #eef0f3;
+}
+.app-shell.touch-mode {
+  max-width: 640px;
+}
+.touch-mode .topbar {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 60px;
+  padding: 10px;
+  gap: 8px;
+}
+.touch-mode .brand {
+  order: 0;
+  margin-right: auto;
+  gap: 8px;
+}
+.touch-mode .brand > img:first-child {
+  width: 30px;
+  height: 30px;
+}
+.touch-mode .wordmark-text {
+  font-size: 17px;
+}
+.touch-mode .topbar > button {
+  order: 1;
+  min-height: 40px;
+  padding: 8px;
+  font-size: 11px;
+}
+.touch-mode .sync {
+  min-width: 60px;
+  gap: 4px;
+}
+.touch-mode .account-controls {
+  order: 2;
+  flex: 1 0 100%;
+  justify-content: flex-end;
+  margin-left: 0;
+  gap: 10px;
+}
+.touch-mode .mobile-mode-button {
+  min-height: 40px;
+}
+.touch-mode .top-section {
+  order: 3;
+  flex: 0 0 100%;
+  display: flex;
+  height: 42px;
+  padding: 0;
+}
+.touch-mode .top-section button {
+  flex: 1;
+  justify-content: center;
+  min-height: 42px;
+  padding: 8px;
+}
+.touch-mode .comps-page {
+  max-width: none;
+  padding: 14px 10px;
+}
+.touch-mode .format-buttons {
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.touch-mode .format-buttons > button {
+  min-width: 0;
+  flex: 1;
+  min-height: 42px;
+  padding: 8px;
+}
+.touch-mode .composition-actions {
+  flex: 0 0 38px;
+}
+.touch-mode .composition-actions > button {
+  min-height: 42px;
+  width: 38px;
+}
+.touch-mode .comps-layout,
+.touch-mode .raid-grid {
+  grid-template-columns: 1fr;
+}
+.touch-mode .group-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.touch-mode .group {
+  padding: 8px 6px 46px;
+}
+.touch-mode .player-slot {
+  height: 44px;
+  font-size: 13px;
+  padding: 3px;
+  gap: 5px;
+  border-right-width: 4px;
+}
+.touch-mode .spec-icon {
+  width: 20px;
+  height: 20px;
+}
+.touch-mode .player-slot.picked {
+  box-shadow: inset 0 0 0 2px #f02d4b;
+}
+.touch-mode .clear-group {
+  width: 40px;
+  height: 40px;
+  bottom: 4px;
+  right: 4px;
+}
+.touch-mode .copy-paste button {
+  min-height: 36px;
+}
+.touch-mode .reserve {
+  min-height: 0;
+  position: static;
+  padding: 12px;
+}
+.touch-mode .reserve-players {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 12px;
+}
+.touch-mode .reserve-player {
+  min-height: 44px;
+  font-size: 13px;
+}
+.touch-mode .reserve-sort button,
+.touch-mode .return-reserve {
+  min-height: 44px;
+}
+.touch-mode .player-slot,
+.touch-mode .reserve-player {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.touch-mode .player-slot img,
+.touch-mode .reserve-player img {
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+.touch-mode .composition-menu button,
+.touch-mode .spec-menu button {
+  min-height: 44px;
+}
+.touch-mode .archives-layout {
+  grid-template-columns: 1fr;
+}
+.touch-mode .archive-list {
+  border-right: 0;
+  border-bottom: 1px solid #303743;
+  padding-right: 0;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+}
+.touch-mode .archive-list > button {
+  flex: 0 0 220px;
+  margin-bottom: 10px;
+}
+.touch-mode .archive-raid-grid {
+  grid-template-columns: 1fr;
+}
+.touch-mode .archive-register-grid,
+.touch-mode .archive-metrics,
+.touch-mode .archive-content-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.touch-mode .calendar-grid,
+.touch-mode .calendar-detail {
+  grid-template-columns: 1fr;
+}
+.touch-mode .calendar-role-columns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.touch-mode .event-art,
+.touch-mode .event-signups {
+  display: none;
+}
+.touch-mode .event-card {
+  gap: 7px;
+  padding-right: 7px;
+}
+.touch-mode .event-main {
+  padding-left: 10px;
+}
+.touch-mode .event-main h2 {
+  font-size: 23px;
+}
+.touch-mode .date-block {
+  flex-basis: 37px;
+}
+.touch-mode .event-row {
+  gap: 12px;
+}
+.touch-mode .open-comps,
+.touch-mode .expand-event,
+.touch-mode .event-actions > button {
+  min-height: 40px;
+  padding: 7px;
+  font-size: 11px;
+}
+.touch-mode .calendar-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.touch-mode .calendar-toolbar .subtle {
+  order: 3;
+  flex-basis: 100%;
+}
+.touch-mode .month-day {
+  min-height: 85px;
+  padding: 3px;
+}
+.touch-mode .month-day button {
+  font-size: 9px;
+  padding: 4px;
+}
+.touch-mode .month-day button strong {
+  font-size: 10px;
+}
+.touch-mode .event-form {
+  grid-template-columns: 1fr;
+}
+.touch-mode .event-form aside {
+  display: block;
+}
+.touch-mode .modal {
+  max-width: min(96vw, 600px);
+}
+.touch-mode .publish-grid {
+  grid-template-columns: 1fr;
+}
+.touch-mode .publish-actions {
+  flex-wrap: wrap;
+}
+.touch-mode .publish-actions input {
+  flex-basis: 100%;
+}
+.touch-mode .publish-actions button {
+  flex: 1;
+  min-height: 44px;
+}
+.touch-mode .banner {
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .account-controls {
+    gap: 6px;
+  }
+  .account-controls .account {
+    min-width: 0;
+    max-width: 90px;
+  }
+  .mobile-mode-button {
+    font-size: 10px;
+    padding: 6px;
+  }
+}

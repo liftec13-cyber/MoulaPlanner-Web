@@ -1,9 +1,17 @@
-# MoulaPlanner Web — 0.3.2
+# MoulaPlanner Web — 0.4.0
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Mode MOBILE — 0.4.0
+
+- Bouton MOBILE à gauche du pseudo Discord ; affichage tactile activé par défaut avec un pointeur tactile, préférence conservée sur l'appareil.
+- Appui sur un joueur, puis sur une case pour le déplacer ou l'échanger ; un second appui sur le joueur sélectionné annule la sélection. Aucun glisser nécessaire.
+- Appui long pour les spécialisations ; le défilement au doigt annule l'appui long. Lignes et commandes agrandies, groupes par deux, réserve par deux et archives en une colonne.
+- Même compte Discord, données, permissions, file de modifications, conflits et synchronisation à 30 secondes ; le mode bureau centré conserve sa réserve à trois joueurs par ligne.
+- Les tests tactiles utilisent des téléphones émulés dans Chromium. Une vérification sur un vrai appareil reste nécessaire.
 
 ## Comps centrées et gestion des raids — 0.3.2
 
