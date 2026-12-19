@@ -1,7 +1,7 @@
 import { planner } from './planner.ts';
 import { ApiError } from './api.ts';
 import { asset } from './config.ts';
-import { CLASS_COLORS, STATUS_COLORS, specFile, trace } from './domain.ts';
+import { CLASS_COLORS, STATUS_COLORS, orderedCompositions, specFile, trace } from './domain.ts';
 import type { Composition, Format, Player, RaidEvent } from './types.ts';
 interface Snapshot {
   event: RaidEvent;
@@ -22,6 +22,7 @@ async function load(path: string) {
   return image;
 }
 export async function renderPng(s: Snapshot) {
+  s = { ...s, comps: orderedCompositions(s.comps, s.format) };
   await document.fonts.ready;
   await Promise.all(s.players.map((p) => load(specFile(p.class, p.spec))));
   await Promise.all(

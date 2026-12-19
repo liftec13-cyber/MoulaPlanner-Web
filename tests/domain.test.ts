@@ -5,6 +5,7 @@ import {
   parisToUtc,
   normalizePlayer,
   normalizeComposition,
+  orderedCompositions,
   move,
   paste,
   makeCopy,
@@ -88,4 +89,26 @@ test('canonical group intent has exactly 5 slots in each group', () => {
 
 test('ambiguous autumn times require an explicit correction', () => {
   assert.throws(() => parisToUtc('2027-10-31', '02:30'));
+});
+
+test('raid presentation sorts each format by label without changing persisted order or identities', () => {
+  const input = [10, 20, 40].flatMap((format) =>
+    ['B', 'D', 'C', 'A'].map((letter, i) => ({
+      ...comps[0],
+      id: `${format}-${i}`,
+      format: format as 10 | 20 | 40,
+      name: 'RAID ' + letter,
+    })),
+  );
+  const prior = structuredClone(input);
+  for (const format of [10, 20, 40] as const) {
+    const result = orderedCompositions(input, format);
+    assert.deepEqual(
+      result.map((c) => c.name),
+      ['RAID A', 'RAID B', 'RAID C', 'RAID D'],
+    );
+    assert.equal(result[0].id, `${format}-3`);
+    assert.equal(result[0].slots, input.find((c) => c.id === `${format}-3`)!.slots);
+  }
+  assert.deepEqual(input, prior);
 });

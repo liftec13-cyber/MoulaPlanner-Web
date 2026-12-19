@@ -31,6 +31,7 @@ export async function setup(
     slow?: number;
     dropAck?: boolean;
     pendingSpec?: boolean;
+    shuffledRaids?: boolean;
   } = {},
 ) {
   const calls: { name: string; body: any }[] = [],
@@ -45,6 +46,20 @@ export async function setup(
       limited: false,
       sequence: 20,
     };
+  if (opts.shuffledRaids) {
+    model.comps = [10, 20, 40].flatMap((format) =>
+      [1, 3, 2, 0].map((i) => ({
+        ...structuredClone(compositions[0]),
+        id: 'dddddddd-dddd-4ddd-8ddd-' + String(format * 10 + i).padStart(12, '0'),
+        name: 'RAID ' + String.fromCharCode(65 + i),
+        format,
+        content: {
+          slots: i === 0 ? structuredClone(compositions[0].content.slots) : [],
+          roleOverrides: [],
+        },
+      })),
+    );
+  }
   const encode = (x: any) => Buffer.from(JSON.stringify(x)).toString('base64url'),
     jwt =
       encode({ alg: 'HS256', typ: 'JWT' }) +

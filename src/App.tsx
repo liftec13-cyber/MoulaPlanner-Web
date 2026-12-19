@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { planner as p } from './planner.ts';
+import { CalendarEvent } from './CalendarEvent.tsx';
 import { asset } from './config.ts';
 import {
   CLASS_COLORS,
   STATUS_COLORS,
   channelName,
   makeCopy,
+  orderedCompositions,
   movable,
   parisParts,
   reserve,
@@ -102,7 +104,18 @@ export default function App() {
     [eventMenu, setEventMenu] = useState<string | null>(null),
     [picked, setPicked] = useState<string | null>(null),
     [pendingPanel, setPendingPanel] = useState(false),
-    [view, setView] = useState('list');
+    [view, setView] = useState('list'),
+    [expanded, setExpanded] = useState<string | null>(null);
+  const calendarCache = useRef({
+    owner: '',
+    details: new Map<string, NonNullable<typeof p.detail>>(),
+  });
+  if (calendarCache.current.owner !== (p.user?.id || ''))
+    calendarCache.current = { owner: p.user?.id || '', details: new Map() };
+  if (p.detail) calendarCache.current.details.set(p.detail.eventId, p.detail);
+  useEffect(() => {
+    setExpanded((current) => (current && current !== p.selected ? null : current));
+  }, [p.selected]);
   const act = (fn: () => unknown) => {
     try {
       Promise.resolve(fn()).catch((e) => {
@@ -151,6 +164,67 @@ export default function App() {
         y: Math.min(e.clientY, window.innerHeight - 220),
       });
   };
+  const toggleEvent = (event: RaidEvent) => {
+    setEventMenu(null);
+    setExpanded((current) => (current === event.id ? null : event.id));
+    if (expanded !== event.id && (p.selected !== event.id || (!p.detail && !p.loading)))
+      act(() => p.select(event.id));
+  };
+  const renderEvent = (event: RaidEvent, month = false) => (
+    <CalendarEvent
+      key={event.id}
+      event={event}
+      month={month}
+      detail={
+        p.detail?.eventId === event.id
+          ? p.detail
+          : calendarCache.current.details.get(event.id) || null
+      }
+      expanded={expanded === event.id}
+      loading={p.selected === event.id && p.loading}
+      onToggle={() => toggleEvent(event)}
+      onComps={() => {
+        setTab('comps');
+        if (p.selected !== event.id) act(() => p.select(event.id));
+      }}
+      actions={
+        <div className="event-actions">
+          <button
+            aria-label={'Event actions ' + event.title}
+            onClick={() => setEventMenu(eventMenu === event.id ? null : event.id)}
+          >
+            ⋮
+          </button>
+          {eventMenu === event.id && (
+            <div className="dropdown">
+              <button onClick={() => openForm(event)} disabled={!p.can('events.manage')}>
+                Edit Event
+              </button>
+              <button onClick={() => openArchive(event)} disabled={!p.can('events.archive')}>
+                Archive Event
+              </button>
+              <button
+                className="danger-text"
+                disabled={!p.can('events.delete')}
+                onClick={() =>
+                  act(async () => {
+                    await p.context();
+                    if (
+                      confirm(`Delete “${event.title}”? This also deletes its Raid-Helper event.`)
+                    )
+                      await p.submitEvent('DELETE_EVENT', null, event);
+                    setEventMenu(null);
+                  })
+                }
+              >
+                Delete Event
+              </button>
+            </div>
+          )}
+        </div>
+      }
+    />
+  );
   const selected = p.events.find((e) => e.id === p.selected);
   const conflicted =
     p.ops.some((o) => ['CONFLICT', 'FAILED'].includes(o.state)) ||
@@ -306,14 +380,13 @@ export default function App() {
             </button>
           </div>
           {view === 'month' ? (
-            <MonthCalendar
-              onSelect={(event) =>
-                act(async () => {
-                  setTab('comps');
-                  await p.select(event.id);
-                })
-              }
-            />
+            <>
+              <MonthCalendar onSelect={toggleEvent} expandedId={expanded} />
+              {expanded &&
+                p.events
+                  .filter((event) => event.id === expanded)
+                  .map((event) => renderEvent(event, true))}
+            </>
           ) : p.events.length === 0 ? (
             <div className="empty-state">
               <Icon name="clipboard-list" />
@@ -325,113 +398,7 @@ export default function App() {
               </p>
             </div>
           ) : (
-            <div className={view === 'month' ? 'calendar-grid' : 'event-list'}>
-              {p.events.map((event) => {
-                const d = event.startsAt ? parisParts(event.startsAt) : null;
-                const detail = p.detail?.eventId === event.id ? p.detail : null;
-                return (
-                  <article className="event-row" key={event.id}>
-                    <div className="date-block">
-                      <b>{d?.day || '—'}</b>
-                      <span>
-                        {d
-                          ? new Date(event.startsAt!).toLocaleDateString('en-GB', {
-                              month: 'short',
-                              year: 'numeric',
-                              timeZone: 'Europe/Paris',
-                            })
-                          : 'DATE UNKNOWN'}
-                      </span>
-                    </div>
-                    <div className="event-card">
-                      <div className="event-art">
-                        <Icon name="swords" />
-                      </div>
-                      <button
-                        className="event-main"
-                        onClick={() =>
-                          act(async () => {
-                            setTab('comps');
-                            await p.select(event.id);
-                          })
-                        }
-                      >
-                        <h2>{event.title}</h2>
-                        <span>
-                          {d ? `${d.hour}:${d.minute}` : 'Time not recorded'}{' '}
-                          <span className="event-zone">· Paris</span>
-                        </span>
-                      </button>
-                      <div className="event-signups">
-                        {detail ? (
-                          <>
-                            <strong>
-                              {detail.players.filter((x) => x.status !== 'UNREGISTERED').length}
-                            </strong>
-                            <span>sign-ups</span>
-                          </>
-                        ) : (
-                          <span>View sign-ups</span>
-                        )}
-                      </div>
-                      <button
-                        className="open-comps"
-                        onClick={() =>
-                          act(async () => {
-                            setTab('comps');
-                            await p.select(event.id);
-                          })
-                        }
-                      >
-                        COMPS <Icon name="chevron-right" />
-                      </button>
-                      <div className="event-actions">
-                        <button
-                          aria-label={'Event actions ' + event.title}
-                          onClick={() => setEventMenu(eventMenu === event.id ? null : event.id)}
-                        >
-                          ⋮
-                        </button>
-                        {eventMenu === event.id && (
-                          <div className="dropdown">
-                            <button
-                              onClick={() => openForm(event)}
-                              disabled={!p.can('events.manage')}
-                            >
-                              Edit Event
-                            </button>
-                            <button
-                              onClick={() => openArchive(event)}
-                              disabled={!p.can('events.archive')}
-                            >
-                              Archive Event
-                            </button>
-                            <button
-                              className="danger-text"
-                              disabled={!p.can('events.delete')}
-                              onClick={() =>
-                                act(async () => {
-                                  await p.context();
-                                  if (
-                                    confirm(
-                                      `Delete “${event.title}”? This also deletes its Raid-Helper event.`,
-                                    )
-                                  )
-                                    await p.submitEvent('DELETE_EVENT', null, event);
-                                  setEventMenu(null);
-                                })
-                              }
-                            >
-                              Delete Event
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
+            <div className="event-list">{p.events.map((event) => renderEvent(event))}</div>
           )}
         </main>
       ) : (
@@ -485,18 +452,16 @@ export default function App() {
           ) : p.detail ? (
             <div className="comps-layout">
               <section className={'raid-grid format-' + format}>
-                {p.detail.compositions
-                  .filter((c) => c.format === format)
-                  .map((comp) => (
-                    <RaidCard
-                      key={comp.id}
-                      comp={comp}
-                      picked={picked}
-                      setPicked={setPicked}
-                      openSpecs={openSpecs}
-                      act={act}
-                    />
-                  ))}
+                {orderedCompositions(p.detail.compositions, format).map((comp) => (
+                  <RaidCard
+                    key={comp.id}
+                    comp={comp}
+                    picked={picked}
+                    setPicked={setPicked}
+                    openSpecs={openSpecs}
+                    act={act}
+                  />
+                ))}
                 {!p.detail.compositions.some((c) => c.format === format) && (
                   <div className="empty-state">
                     <Icon name="users-round" />
@@ -1256,7 +1221,7 @@ function Publish({
     [sending, setSending] = useState(false),
     [sent, setSent] = useState(false),
     [message, setMessage] = useState('');
-  const comps = p.detail!.compositions.filter((c) => c.format === format),
+  const comps = orderedCompositions(p.detail!.compositions, format),
     players = p.detail!.players;
   const remaining = reserve(p.detail!, format);
   const send = async (destination: 'OFF' | 'EVENT') => {
@@ -1386,7 +1351,13 @@ function Publish({
   );
 }
 
-function MonthCalendar({ onSelect }: { onSelect: (e: RaidEvent) => void }) {
+function MonthCalendar({
+  onSelect,
+  expandedId,
+}: {
+  onSelect: (e: RaidEvent) => void;
+  expandedId: string | null;
+}) {
   const first = p.events.find((e) => e.startsAt)?.startsAt || new Date().toISOString();
   const initial = parisParts(first);
   const [month, setMonth] = useState(`${initial.year}-${initial.month}`);
@@ -1434,7 +1405,12 @@ function MonthCalendar({ onSelect }: { onSelect: (e: RaidEvent) => void }) {
                   return `${d.year}-${d.month}-${d.day}` === date;
                 })
                 .map((e) => (
-                  <button key={e.id} onClick={() => onSelect(e)}>
+                  <button
+                    key={e.id}
+                    onClick={() => onSelect(e)}
+                    aria-expanded={expandedId === e.id}
+                    aria-controls={'event-signups-' + e.id}
+                  >
                     {e.startsAt &&
                       `${parisParts(e.startsAt).hour}:${parisParts(e.startsAt).minute}`}
                     <strong>{e.title}</strong>

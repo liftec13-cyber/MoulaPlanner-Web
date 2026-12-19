@@ -1,9 +1,16 @@
-# MoulaPlanner Web — 0.1.0
+# MoulaPlanner Web — 0.1.1
 
 Première version autonome : **Event / Calendar** et **Comps**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres pages MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Correctif 0.1.1
+
+- Les raids sont affichés dans l'ordre A/B/C/D pour les formats 10, 20 et 40, dans Comps, Publish et le PNG exporté. Seule la présentation est triée ; les identités et placements sauvegardés sont conservés.
+- Un clic sur le titre, la carte ou la flèche déplie les inscrits sous l'événement. Même comportement depuis le mois ; Tank/Heal/DPS, statuts spéciaux et description restent visibles dans Calendar.
+- Les menus de gestion restent indépendants du dépliage. L'accès explicite à Comps est conservé.
+- 18 tests unitaires/API/CORS et 24 parcours navigateur vérifiés ; aucune modification serveur pour ce correctif.
 
 ## Fonctionnalités
 

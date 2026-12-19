@@ -160,6 +160,23 @@ export function normalizeComposition(r: Json): Composition {
     roleOverrides: Array.isArray(r.content?.roleOverrides) ? r.content.roleOverrides : [],
   };
 }
+// Presentation order only. Do not reorder a persisted draft or change raid identities.
+export function orderedCompositions(compositions: Composition[], format?: Format) {
+  const rank = (name: string) => {
+    const match = /^RAID ([A-Z]+)$/i.exec(name.trim());
+    return match
+      ? [...match[1].toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0)
+      : Number.MAX_SAFE_INTEGER;
+  };
+  return compositions
+    .filter((c) => format === undefined || c.format === format)
+    .sort(
+      (a, b) =>
+        rank(a.name) - rank(b.name) ||
+        a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }) ||
+        a.id.localeCompare(b.id),
+    );
+}
 export function reserve(detail: EventDetail, format: Format) {
   const placed = new Set(
     detail.compositions
