@@ -198,6 +198,7 @@ export class Planner {
       this.ops = readOutbox(this.user.id);
       this.loadDrafts();
       this.recheckLegacyBindingRejections();
+      this.recheckLegacyRejectedCreates();
       this.loadNoteDrafts();
       this.phase = 'ready';
       this.emit();
@@ -690,6 +691,51 @@ export class Planner {
     }
     this.persist();
   }
+  isLegacyRejectedCreate(op: Operation) {
+    const i = op.body?.intent,
+      p = this.access?.profile,
+      old = op.body?.profile;
+    return (
+      !!p &&
+      Number.isFinite(op.createdAt) &&
+      op.createdAt <= Date.parse('2026-12-20T23:12:27Z') &&
+      ['FAILED', 'PENDING', 'SENDING'].includes(op.state) &&
+      (op.reason ===
+        'No confirmed result yet. Check the connection to resume receipt verification; do not submit a duplicate.' ||
+        !!op.reason?.includes('(EVENT_REQUEST_UNAVAILABLE)')) &&
+      this.can('events.create') &&
+      op.kind === 'event' &&
+      op.path === 'moula-event-lifecycle' &&
+      op.body.action === 'COMMAND' &&
+      i?.contract === 'MPEVENT_INTENT_V2' &&
+      i.kind === 'CREATE_EVENT' &&
+      i.operationId === op.operationId &&
+      i.guildId === GUILD &&
+      i.eventId === null &&
+      i.expectedRevision === '0' &&
+      /^[1-9][0-9]{9}$/.test(i.clientRevision) &&
+      Number(i.clientRevision) <= 2147483646 &&
+      ['MPEVENT_CREATE_V3', 'MPEVENT_CREATE_V4'].includes(i.document?.contract) &&
+      i.sourceId === p.sourceId &&
+      i.actorGuid === p.guid &&
+      i.realm === p.realm &&
+      old?.sourceId === p.sourceId &&
+      old.guid === p.guid &&
+      old.realm === p.realm
+    );
+  }
+  recheckLegacyRejectedCreates() {
+    if (!this.writeLease) return;
+    for (const op of this.ops) {
+      if (this.isLegacyRejectedCreate(op)) {
+        op.legacyEventRetirePending = true;
+        op.state = 'PENDING';
+        op.reads = 0;
+      }
+    }
+    this.persist();
+  }
+
   async recoverBinding(op: Operation, epoch: number) {
     const draft = this.drafts[op.eventId],
       command = op.body.op?.command;
@@ -1167,6 +1213,19 @@ export class Planner {
             'MPREG_STAFF_V7',
           );
     const r = d.receipts?.find((r: Json) => r.operationId === op.operationId);
+    // Retire only pre-fix creates rejected by the old 9-digit guard, after
+    // a signed STATE confirms no receipt. Never send the failed create again.
+    if (
+      !r &&
+      d.canCreate === true &&
+      op.legacyEventRetirePending &&
+      this.isLegacyRejectedCreate(op)
+    ) {
+      this.ops = this.ops.filter((item) => item !== op);
+      this.persist();
+      this.notice = 'Previous failed event request discarded. You can create the event again.';
+      return;
+    }
     if (!r) {
       op.reads = (op.reads || 0) + 1;
       if (op.reads >= 8) {
@@ -1217,6 +1276,7 @@ export class Planner {
         this.ops = readOutbox(this.user.id);
         this.loadDrafts();
         this.recheckLegacyBindingRejections();
+        this.recheckLegacyRejectedCreates();
         this.schedule();
         this.emit();
       }

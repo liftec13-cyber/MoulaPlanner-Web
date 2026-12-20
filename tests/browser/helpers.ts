@@ -46,6 +46,9 @@ export async function setup(
     limitStaffReceiptOnce?: boolean;
     staffUnavailable?: boolean;
     badPublishMessageHash?: boolean;
+    eventCreateUnavailableOnce?: boolean;
+    eventCreateUnavailableAlways?: boolean;
+    pendingEventReceipt?: boolean;
   } = {},
 ) {
   const calls: { name: string; body: any }[] = [],
@@ -69,6 +72,8 @@ export async function setup(
       dropped: false,
       limited: false,
       sequence: 20,
+      eventCreateRejected: false,
+      eventCreateEffects: 0,
       archives: initialArchives(),
       archivesVersion: 1,
       rejectedNote: false,
@@ -468,15 +473,32 @@ export async function setup(
     if (name === 'moula-event-lifecycle') {
       if (body.action === 'COMMAND') {
         const i = body.intent;
-        model.receipts.push({
-          operationId: i.operationId,
-          eventId: i.eventId,
-          actor: OWNER,
-          intentHash: body.intentHash,
-          clientRevision: i.clientRevision,
-          kind: i.kind,
-          status: 'ACK',
-        });
+        if (
+          i.kind === 'CREATE_EVENT' &&
+          (opts.eventCreateUnavailableAlways ||
+            (opts.eventCreateUnavailableOnce && !model.eventCreateRejected))
+        ) {
+          model.eventCreateRejected = true;
+          return ok({ status: 'EVENT_REQUEST_UNAVAILABLE' }, 503);
+        }
+        // Match the revised SQL bound instead of accepting any web revision.
+        if (!/^[1-9][0-9]{0,9}$/.test(i.clientRevision) || Number(i.clientRevision) > 2147483646)
+          return ok({ status: 'EVENT_REQUEST_UNAVAILABLE' }, 503);
+        const prior = model.receipts.find((r) => r.operationId === i.operationId);
+        if (!prior) {
+          if (i.kind === 'CREATE_EVENT') model.eventCreateEffects++;
+          model.receipts.push({
+            operationId: i.operationId,
+            eventId: i.eventId,
+            actor: OWNER,
+            intentHash: body.intentHash,
+            clientRevision: i.clientRevision,
+            kind: i.kind,
+            status: opts.pendingEventReceipt && i.kind === 'CREATE_EVENT' ? 'PENDING' : 'ACK',
+          });
+        } else if (prior.intentHash !== body.intentHash) {
+          return ok({ status: 'EVENT_UUID_REUSED' }, 400);
+        }
       }
       return ok(
         signed('MPEVENT_LIFECYCLE_V3', {

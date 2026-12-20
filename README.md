@@ -1,9 +1,15 @@
-# MoulaPlanner Web — 0.4.1
+# MoulaPlanner Web — 0.4.2
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Création des événements — 0.4.2
+
+- La règle serveur accepte les compteurs positifs utilisés par la webapp jusqu'à 2 147 483 646. Les autres contrôles et les permissions sont conservés.
+- Aucune réémission automatique des créations échouées. Les anciennes demandes rejetées avant le correctif à cause de leur compteur à 10 chiffres sont écartées uniquement après une lecture signée sans reçu, pour permettre une nouvelle création manuelle.
+- Un résultat connu, un conflit, une autre erreur ou une demande d'un autre profil restent préservés. Le rythme de synchronisation reste inchangé.
 
 ## Enregistrement des compositions — 0.4.1
 

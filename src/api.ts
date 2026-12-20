@@ -27,9 +27,11 @@ export class ApiError extends Error {
                 ? 'The character link changed. Your move is retained; the event must be refreshed.'
                 : code === 'BINDINGS_UNAVAILABLE'
                   ? 'Character links could not be verified. Your changes are retained. Please retry the connection.'
-                  : code === 'SNAPSHOT_CHANGED'
-                    ? 'The event changed during refresh. Please retry.'
-                    : 'The server did not confirm the request. Your changes are retained.',
+                  : code === 'EVENT_REQUEST_UNAVAILABLE'
+                    ? 'The event request could not be confirmed. It is saved locally and will be checked again; do not create a duplicate.'
+                    : code === 'SNAPSHOT_CHANGED'
+                      ? 'The event changed during refresh. Please retry.'
+                      : 'The server did not confirm the request. Your changes are retained.',
     );
   }
 }

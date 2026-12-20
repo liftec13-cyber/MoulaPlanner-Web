@@ -74,4 +74,5 @@ export interface Operation {
   reads?: number;
   recoveryOf?: string;
   legacyRechecked?: boolean;
+  legacyEventRetirePending?: boolean;
 }
