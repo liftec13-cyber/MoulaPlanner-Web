@@ -355,7 +355,7 @@
 }
 .logs-matrix-wrap {
   overflow: auto;
-  max-height: calc(100dvh - 350px);
+  max-height: none;
   min-height: 120px;
   scrollbar-width: thin;
   scrollbar-color: #506078 #131b26;
@@ -514,7 +514,7 @@
 .logs-matrix-class-wrap {
   border-width: 1px 0 0;
   min-height: 0;
-  max-height: calc(100dvh - 400px);
+  max-height: none;
 }
 .logs-matrix-single .logs-name-row th {
   top: 0;
@@ -598,7 +598,7 @@
 }
 .logs-gear-list {
   overflow: auto;
-  max-height: calc(100dvh - 400px);
+  max-height: none;
   scrollbar-width: thin;
   scrollbar-color: #506078 #131b26;
 }
@@ -719,10 +719,10 @@
     flex: 1;
   }
   .logs-matrix-wrap {
-    max-height: calc(100dvh - 390px);
+    max-height: none;
   }
   .logs-gear-list {
-    max-height: calc(100dvh - 440px);
+    max-height: none;
   }
   .logs-options span {
     display: none;
@@ -831,7 +831,7 @@
   }
   .logs-matrix-wrap,
   .logs-matrix-class-wrap {
-    max-height: 60dvh;
+    max-height: none;
   }
   .logs-matrix {
     font-size: 11px;
@@ -862,7 +862,7 @@
     margin-left: 10px;
   }
   .logs-gear-list {
-    max-height: 65dvh;
+    max-height: none;
   }
   .logs-gear-issue {
     max-width: 100%;
@@ -874,69 +874,6 @@
   }
 }
 
-/* Use the available desktop height; scroll data instead of the whole application. */
-@media (min-width: 1101px) and (min-height: 760px) {
-  .app-shell:has(> .logs-has-result) {
-    height: 100dvh;
-    min-height: 0;
-  }
-  .logs-has-result {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-  .logs-has-result > .logs-heading,
-  .logs-has-result > .logs-form,
-  .logs-report-heading,
-  .logs-workspace-toolbar,
-  .logs-data-caption {
-    flex-shrink: 0;
-  }
-  .logs-results {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .logs-data-area {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-  }
-  .logs-matrix-wrap {
-    flex: 1;
-    min-height: 0;
-    max-height: none;
-  }
-  .logs-cast-panels {
-    overflow: auto;
-    min-height: 0;
-    scrollbar-width: thin;
-    align-items: start;
-  }
-  .logs-matrix-class-wrap {
-    max-height: 420px;
-    min-height: 0;
-  }
-  .logs-gear {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    flex: 1;
-  }
-  .logs-gear-options,
-  .logs-gear-overview,
-  .logs-gear-legend {
-    flex-shrink: 0;
-  }
-  .logs-gear-list {
-    flex: 1;
-    max-height: none;
-    min-height: 0;
-  }
-}
 .logs-matrix {
   font-size: 12px;
 }
@@ -1019,8 +956,8 @@
   overflow-wrap: anywhere;
 }
 .logs-archive-viewer .logs-results {
-  height: calc(100dvh - 430px);
-  min-height: 360px;
+  height: auto;
+  min-height: 0;
 }
 .logs-archive-viewer .logs-role-tabs {
   flex-wrap: wrap;
@@ -1071,6 +1008,6 @@
   }
   .logs-archive-viewer .logs-gear-list,
   .logs-archive-viewer .logs-matrix-wrap {
-    max-height: 60dvh;
+    max-height: none;
   }
 }

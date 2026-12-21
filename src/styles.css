@@ -1798,7 +1798,7 @@ small {
 }
 .archives-layout {
   display: grid;
-  grid-template-columns: minmax(230px, 30%) minmax(0, 1fr);
+  grid-template-columns: minmax(115px, 15%) minmax(0, 1fr);
   gap: 20px;
 }
 .archive-list {
@@ -1816,6 +1816,7 @@ small {
   margin-bottom: 8px;
   background: #0e1116;
   text-align: left;
+  overflow-wrap: anywhere;
 }
 .archive-list > button.selected {
   background: #222833;
@@ -2074,7 +2075,7 @@ small {
     gap: 5px;
   }
   .archives-layout {
-    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-columns: 105px minmax(0, 1fr);
     gap: 12px;
   }
   .archive-metrics {
