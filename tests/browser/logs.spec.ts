@@ -141,7 +141,7 @@ test('analysis resumes from the central checkpoint and displays the metric table
   await expect(page.getByRole('heading', { name: 'Synthetic Hyjal' })).toBeVisible();
   await expect(page.getByRole('row', { name: 'Major Mana Potion 3' })).toBeVisible();
   expect(calls.filter((a) => a === 'PUMP')).toHaveLength(1);
-  await page.screenshot({ path: '../Build/LogsAnalytics-050/logs-desktop.png', fullPage: true });
+  await page.screenshot({ path: '../Build/LogsAnalytics-051/logs-desktop.png', fullPage: true });
   await page.getByRole('button', { name: 'Event', exact: true }).click();
   await page.getByRole('button', { name: 'Logs Analytics', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Synthetic Hyjal' })).toBeVisible();
@@ -183,5 +183,5 @@ test('mobile credentials and analysis controls fit the viewport', async ({ page 
     true,
   );
   await expect(page.getByLabel('Client Secret', { exact: true })).toBeVisible();
-  await page.screenshot({ path: '../Build/LogsAnalytics-050/logs-mobile.png', fullPage: true });
+  await page.screenshot({ path: '../Build/LogsAnalytics-051/logs-mobile.png', fullPage: true });
 });

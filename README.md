@@ -185,3 +185,31 @@ ou les clés privées.
 
 Les fichiers MPT signés restent distribués par le pont MPD existant. Le navigateur
 ne lit et ne modifie aucun fichier du dossier AddOns.
+
+## Logs Analytics 0.5.1
+
+Les tableaux suppriment les colonnes de classe vides. Les noms et les indicateurs
+restent fixes pendant le défilement. Les sorts propres à une classe sont affichés
+dans leur propre tableau. Cliquer sur un indicateur filtre les joueurs avec une
+valeur positive ; recliquer rétablit la sélection complète, sans requête réseau.
+
+Gear Issues reprend uniquement les règles de ce module de CLA 0.9.4 et la
+configuration publique 0.9.3-c1 : enchantements manquants/insuffisants, exclusions,
+équipement contre les morts-vivants sur Faerlina/Maexxna. Les autres onglets CLA
+ne sont pas importés. Les valeurs d’équipement absentes restent inconnues.
+Le périmètre est celui de l’analyse (combat, zone, boss/trash, wipes).
+
+Add to Archives event conserve une copie centrale d’une analyse terminée dans
+la nouvelle table privée logs_analytics_archives. Dans Archives, le cinquième
+onglet Logs Analytics permet de la relire sans nouvelle analyse Warcraft Logs.
+Les copies ne dépendent pas du cache de 24 h. Les lectures demandent les droits
+staff de lecture des archives, événements, inscriptions et compositions ; le
+rattachement exige aussi events.manage. Le serveur vérifie l’état ARCHIVED et
+la révision choisie, copie son propre résultat et déduplique les reprises.
+L’index ne renvoie que les métadonnées ; un seul résultat est lu à la sélection.
+Les données ne sont pas publiées sur GitHub. Aucun contenu existant de l’archive,
+aucune composition, inscription ou phase n’est modifié par ce rattachement.
+
+Les analyses antérieures restent disponibles avec leur version d’origine.
+Relancer Analyser après déploiement recalcule les filtres corrigés et Gear Issues.
+La nouvelle table et la mise à jour Edge nécessitent leur GO de production.

@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { planner as p } from './planner.ts';
 import { ApiError } from './api.ts';
 import { GUILD, asset } from './config.ts';
-import { CLASS_COLORS } from './domain.ts';
+import { LogsResults } from './LogsResults.tsx';
+import { AddAnalyticsToArchive } from './LogsArchives.tsx';
 import {
   reportReference,
   validateAnalyticsJob,
-  type AnalyticsCell,
   type AnalyticsInput,
   type AnalyticsJob,
 } from './logs-domain.ts';
@@ -31,33 +31,16 @@ function message(error: unknown) {
   }
   return error instanceof Error ? error.message : 'L’analyse est indisponible.';
 }
-function Cell({ value }: { value: AnalyticsCell }) {
-  if (typeof value === 'string' || typeof value === 'number')
-    return <>{value === '' ? '—' : value}</>;
-  if (!value || typeof value.text !== 'string') return <>—</>;
-  let link: string | null = null;
-  if (value.url)
-    try {
-      const u = new URL(value.url);
-      if (
-        u.protocol === 'https:' &&
-        ['forever.warcraftlogs.com', 'vanilla.warcraftlogs.com'].includes(u.hostname)
-      )
-        link = u.href;
-    } catch {
-      /* Unverified links remain plain text. */
-    }
-  return link ? (
-    <a href={link} target="_blank" rel="noreferrer">
-      {value.text}
-    </a>
-  ) : (
-    <>{value.text}</>
-  );
-}
-export function LogsAnalytics() {
-  const owner = p.user?.id || '',
-    scope = 'moula-web:logs:1:' + owner;
+export const LogsAnalytics = memo(function LogsAnalytics({
+  owner,
+  canRead,
+  canManage,
+}: {
+  owner: string;
+  canRead: boolean;
+  canManage: boolean;
+}) {
+  const scope = 'moula-web:logs:1:' + owner;
   const [report, setReport] = useState(''),
     [mode, setMode] = useState<AnalyticsInput['mode']>('bosses'),
     [fight, setFight] = useState('all'),
@@ -66,11 +49,9 @@ export function LogsAnalytics() {
   const [job, setJob] = useState<AnalyticsJob | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [role, setRole] = useState('General'),
-    [casts, setCasts] = useState(false),
-    [section, setSection] = useState(''),
-    [search, setSearch] = useState(''),
     [tick, setTick] = useState(0);
+  const [addingToArchive, setAddingToArchive] = useState(false),
+    [archiveNotice, setArchiveNotice] = useState('');
   const fightTouched = useRef(false),
     activeOwner = useRef(owner);
   activeOwner.current = owner;
@@ -83,6 +64,8 @@ export function LogsAnalytics() {
   useEffect(() => {
     let active = true;
     setJob(null);
+    setAddingToArchive(false);
+    setArchiveNotice('');
     setError('');
     setReport('');
     try {
@@ -200,14 +183,12 @@ export function LogsAnalytics() {
         /* Optional form cache. */
       }
       setBusy(true);
+      setArchiveNotice('');
       setError('');
       const expectedOwner = owner;
       const d = await call('START', { input });
       if (activeOwner.current !== expectedOwner) return;
       setJob(d);
-      setRole('General');
-      setCasts(false);
-      setSection('');
     } catch (e) {
       setError(message(e));
     } finally {
@@ -215,37 +196,25 @@ export function LogsAnalytics() {
     }
   }
   const output = job?.status === 'DONE' ? job.output : null;
-  const view = output?.views.find(
-    (v) => v.role === role && v.casts === (role !== 'General' && casts),
-  );
-  const visibleSection = view?.sections.find((s) => s.id === section) || view?.sections[0];
-  const columnIndices = useMemo(() => {
-    if (!view) return [];
-    const wanted = view.columns
-      .map((c, i) => ({ c, i }))
-      .filter(
-        ({ c }) =>
-          c.type === 'player' &&
-          (!search || c.name?.toLocaleLowerCase().includes(search.toLocaleLowerCase())),
-      );
-    return view.columns
-      .map((c, i) => ({ c, i }))
-      .filter(({ c, i }) =>
-        c.type === 'player'
-          ? wanted.some((x) => x.i === i)
-          : wanted.some((x) => x.c.class === c.class),
-      )
-      .map((x) => x.i);
-  }, [view, search]);
   const pause = Math.max(0, Math.ceil(((job?.retryAt || 0) - Date.now()) / 1000));
   return (
-    <main className="logs-page">
+    <main className={'logs-page' + (output ? ' logs-has-result' : '')}>
       <div className="logs-heading">
         <div>
+          <p className="logs-eyebrow">WARCRAFT LOGS</p>
           <h1>Logs Analytics</h1>
-          <p>Consommables, activité et statistiques du raid.</p>
         </div>
-        <img src={asset('Icons/chart-bar-decreasing')} alt="" />
+        <div className="logs-heading-actions">
+          <button
+            disabled={!output || !canManage || !p.can('archives.read')}
+            onClick={() => setAddingToArchive(true)}
+          >
+            Add to Archives event
+          </button>
+          <div className="logs-connection-shell">
+            <LogsConnection canManage={canManage} />
+          </div>
+        </div>
       </div>
       <section className="logs-form" aria-label="Analyse Warcraft Logs">
         <label className="logs-report">
@@ -259,7 +228,7 @@ export function LogsAnalytics() {
                 const r = reportReference(e.target.value);
                 if (!fightTouched.current) setFight(r.fight);
               } catch {
-                /* Wait for a complete URL. */
+                /* Wait for a complete report URL. */
               }
             }}
             onBlur={() => {
@@ -268,7 +237,7 @@ export function LogsAnalytics() {
                   'https://forever.warcraftlogs.com/reports/' + reportReference(report).code,
                 );
               } catch {
-                /* Incomplete input remains editable. */
+                /* Keep incomplete input editable. */
               }
             }}
           />
@@ -300,7 +269,7 @@ export function LogsAnalytics() {
         </label>
         <button
           className="primary logs-analyse"
-          disabled={busy || running(job) || !p.can('events.read')}
+          disabled={busy || running(job) || !canRead}
           onClick={() => void analyse()}
         >
           {busy ? 'Connexion…' : running(job) ? 'Analyse en cours…' : 'Analyser'}
@@ -333,13 +302,24 @@ export function LogsAnalytics() {
               </select>
             </label>
           ) : null}
-          <span>
-            Combat : all, last ou numéro. Les analyses terminées sont réutilisées si le rapport n’a
-            pas changé.
-          </span>
+          <span>Combat : all, last ou numéro · Reprise automatique de l’analyse interrompue.</span>
         </div>
       </section>
-      <LogsConnection />
+      {archiveNotice && (
+        <p role="status" className="logs-archive-notice">
+          {archiveNotice}
+        </p>
+      )}
+      {addingToArchive && job?.status === 'DONE' && (
+        <AddAnalyticsToArchive
+          job={job}
+          onClose={() => setAddingToArchive(false)}
+          onSaved={(title) => {
+            setArchiveNotice('Analyse sauvegardée dans « ' + title + ' ».');
+            setAddingToArchive(false);
+          }}
+        />
+      )}
       {error && (
         <div className="logs-error" role="alert">
           {error}
@@ -347,18 +327,29 @@ export function LogsAnalytics() {
       )}
       {job && running(job) && (
         <section className="logs-progress" role="status">
-          <span className="logs-pulse" />
-          <div>
+          <div className="logs-progress-top">
+            <span className="logs-pulse" />
             <strong>
               {pause
                 ? `Pause demandée par Warcraft Logs · reprise dans ${pause} s`
                 : job.progress.label}
             </strong>
-            <p>
-              {job.progress.total ? `${job.progress.done} / ${job.progress.total} joueurs · ` : ''}
-              Tu peux changer d’onglet ; l’analyse reprendra à ton retour.
-            </p>
+            {job.progress.total > 0 && (
+              <b>
+                {job.progress.done} / {job.progress.total} joueurs
+              </b>
+            )}
           </div>
+          {job.progress.phase === 'players' ? (
+            <progress
+              value={job.progress.done}
+              max={Math.max(1, job.progress.total)}
+              aria-label="Joueurs analysés"
+            />
+          ) : (
+            <progress aria-label="Collecte des données" />
+          )}
+          <p>Tu peux changer d’onglet ; l’analyse reprendra à ton retour.</p>
         </section>
       )}
       {job?.status === 'FAILED' && !error && (
@@ -367,144 +358,21 @@ export function LogsAnalytics() {
         </div>
       )}
       {output ? (
-        <section className="logs-results" aria-label="Résultats de l’analyse">
-          <div className="logs-report-heading">
-            <div>
-              <h2>{output.title}</h2>
-              <span>
-                {output.participantCount} joueurs · {Math.floor(output.raidDuration / 3600000)} h{' '}
-                {Math.floor(output.raidDuration / 60000) % 60} min
-              </span>
-            </div>
-            <a
-              href={'https://forever.warcraftlogs.com/reports/' + output.report}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Voir sur Warcraft Logs ↗
-            </a>
-          </div>
-          {output.warnings.length > 0 && (
-            <div className="logs-warning" role="status">
-              Certaines mesures sont incomplètes ({output.warnings.length}). Les valeurs absentes
-              restent signalées par un tiret.
-            </div>
-          )}
-          <div className="logs-role-tabs" role="tablist" aria-label="Rôles">
-            {['General', 'Caster', 'Healer', 'Physical', 'Tank'].map((r) => (
-              <button
-                key={r}
-                role="tab"
-                aria-selected={role === r}
-                className={role === r ? 'selected' : ''}
-                onClick={() => {
-                  setRole(r);
-                  setSection('');
-                }}
-              >
-                {r}
-                <small>
-                  {output.views
-                    .find((v) => v.role === r && !v.casts)
-                    ?.columns.filter((c) => c.type === 'player').length || 0}
-                </small>
-              </button>
-            ))}
-          </div>
-          <div className="logs-table-controls">
-            {role !== 'General' && (
-              <label className="logs-casts">
-                <input
-                  type="checkbox"
-                  checked={casts}
-                  onChange={(e) => {
-                    setCasts(e.target.checked);
-                    setSection('');
-                  }}
-                />{' '}
-                Sorts / activité
-              </label>
-            )}
-            <label>
-              Tableau
-              <select value={visibleSection?.id || ''} onChange={(e) => setSection(e.target.value)}>
-                {view?.sections.map((s) => (
-                  <option value={s.id} key={s.id}>
-                    {s.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <input
-              aria-label="Rechercher un joueur dans les logs"
-              placeholder="Rechercher un joueur…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          {view &&
-          visibleSection &&
-          columnIndices.some((i) => view.columns[i].type === 'player') ? (
-            <div className="logs-grid-wrap">
-              <table className="logs-grid">
-                <thead>
-                  <tr>
-                    <th scope="col">{visibleSection.title}</th>
-                    {columnIndices.map((i) => {
-                      const c = view.columns[i];
-                      return (
-                        <th
-                          key={i}
-                          scope="col"
-                          className={c.type === 'class' ? 'logs-class-column' : ''}
-                          style={{ color: CLASS_COLORS[c.class.toUpperCase()] || '#e4e9ef' }}
-                        >
-                          {c.type === 'player' ? (
-                            <>
-                              <img src={asset('Classes/' + c.class.toLowerCase())} alt={c.class} />
-                              {c.name}
-                            </>
-                          ) : (
-                            c.class
-                          )}
-                        </th>
-                      );
-                    })}
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleSection.rows.map((row, r) => (
-                    <tr key={r}>
-                      <th scope="row">{row.label || 'Part relative'}</th>
-                      {columnIndices.map((i) => (
-                        <td
-                          key={i}
-                          className={view.columns[i].type === 'class' ? 'logs-class-column' : ''}
-                        >
-                          <Cell value={row.cells[i]} />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="logs-empty">Aucun joueur ne correspond à cette sélection.</div>
-          )}
-        </section>
+        <LogsResults key={job?.id} output={output} />
       ) : (
         !running(job) && (
           <div className="logs-empty">
-            <img src={asset('Icons/chart-bar-decreasing')} alt="" />
-            <h2>Analyser un raid</h2>
+            <div className="logs-empty-icon">
+              <img src={asset('Icons/chart-bar-decreasing')} alt="" />
+            </div>
+            <h2>Lire le raid, comprendre les écarts.</h2>
             <p>
-              Colle le lien du rapport pour retrouver les consommables, sorts, cooldowns, dégâts
-              évitables et statistiques par rôle.
+              Consommables, activité, cooldowns et dégâts évitables : colle un rapport pour comparer
+              les joueurs dans les tableaux de chaque rôle.
             </p>
           </div>
         )
       )}
     </main>
   );
-}
+});

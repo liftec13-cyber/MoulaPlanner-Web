@@ -372,7 +372,11 @@ export default function App() {
         </div>
       )}
       {section === 'logs' ? (
-        <LogsAnalytics />
+        <LogsAnalytics
+          owner={p.user?.id || ''}
+          canRead={p.can('events.read')}
+          canManage={p.can('events.manage')}
+        />
       ) : section === 'archives' ? (
         <Archives act={act} />
       ) : tab === 'calendar' ? (

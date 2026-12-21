@@ -1,3 +1,4 @@
+import { ArchivedLogsAnalytics } from './LogsArchives.tsx';
 import { useEffect, useState } from 'react';
 import { planner as p } from './planner.ts';
 import { asset } from './config.ts';
@@ -16,6 +17,7 @@ const icons = {
   comps: 'users-round',
   loot: 'inbox',
   note: 'square-pen',
+  logs: 'chart-bar-decreasing',
 };
 const statuses = ['REGISTERED', 'BENCH', 'TENTATIVE', 'LATE', 'ABSENT', 'UNREGISTERED', 'UNKNOWN'];
 const label = (s: string) => (s === 'UNREGISTERED' ? 'Withdrawn' : s[0] + s.slice(1).toLowerCase());
@@ -540,14 +542,18 @@ export function Archives({ act }: { act: Act }) {
                 </span>
               </div>
               <nav className="archive-content-tabs">
-                {(['register', 'comps', 'loot', 'note'] as const).map((tab) => (
+                {(['register', 'comps', 'loot', 'note', 'logs'] as const).map((tab) => (
                   <button
                     key={tab}
                     className={mode === tab ? 'selected' : ''}
                     onClick={() => setMode(tab)}
                   >
                     <img src={asset('Icons/' + icons[tab])} alt="" />
-                    {tab === 'note' ? 'Staff Note' : tab[0].toUpperCase() + tab.slice(1)}
+                    {tab === 'logs'
+                      ? 'Logs Analytics'
+                      : tab === 'note'
+                        ? 'Staff Note'
+                        : tab[0].toUpperCase() + tab.slice(1)}
                   </button>
                 ))}
               </nav>
@@ -557,6 +563,8 @@ export function Archives({ act }: { act: Act }) {
                 <Comps key={raid.id} raid={raid} />
               ) : mode === 'loot' ? (
                 <Loot key={raid.id} raid={raid} />
+              ) : mode === 'logs' ? (
+                <ArchivedLogsAnalytics key={raid.id} raid={raid} />
               ) : (
                 <StaffNote key={raid.id} raid={raid} act={act} />
               )}

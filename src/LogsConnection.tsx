@@ -24,7 +24,7 @@ function verified(value: unknown): Connection {
     throw Error('Connexion non vérifiée.');
   return c;
 }
-export function LogsConnection() {
+export function LogsConnection({ canManage }: { canManage: boolean }) {
   const owner = p.user?.id || '',
     activeOwner = useRef(owner);
   activeOwner.current = owner;
@@ -56,7 +56,7 @@ export function LogsConnection() {
     };
   }, [owner]);
   async function save() {
-    if (busy || !config?.canWrite) return;
+    if (busy || !config?.canWrite || !canManage) return;
     setBusy(true);
     setNotice('');
     const expectedOwner = owner;
@@ -103,55 +103,61 @@ export function LogsConnection() {
         Connexion Warcraft Logs{' '}
         <span>{config?.configured ? 'Configurée' : config ? 'À configurer' : 'Vérification…'}</span>
       </summary>
-      <p>
-        Identifiants API v2 partagés pour la guilde. Ils restent masqués et ne sont jamais
-        réaffichés après l’enregistrement.
-      </p>
-      <div className="logs-credentials">
-        <label>
-          Client ID
-          <input
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            disabled={busy || !config?.canWrite}
-            maxLength={256}
-          />
-        </label>
-        <label>
-          Client Secret
-          <input
-            type="password"
-            autoComplete="new-password"
-            spellCheck={false}
-            value={secret}
-            onChange={(e) => setSecret(e.target.value)}
-            disabled={busy || !config?.canWrite}
-            maxLength={512}
-          />
-        </label>
-        <button
-          className="primary"
-          disabled={
-            busy || !config?.canWrite || clientId.trim().length < 8 || secret.trim().length < 8
-          }
-          onClick={() => void save()}
-        >
-          {busy ? 'Vérification…' : 'Vérifier et enregistrer'}
-        </button>
+      <div className="logs-connection-body">
+        <p>
+          Identifiants API v2 partagés pour la guilde. Ils restent masqués et ne sont jamais
+          réaffichés après l’enregistrement.
+        </p>
+        <div className="logs-credentials">
+          <label>
+            Client ID
+            <input
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={clientId}
+              onChange={(e) => setClientId(e.target.value)}
+              disabled={busy || !config?.canWrite || !canManage}
+              maxLength={256}
+            />
+          </label>
+          <label>
+            Client Secret
+            <input
+              type="password"
+              autoComplete="new-password"
+              spellCheck={false}
+              value={secret}
+              onChange={(e) => setSecret(e.target.value)}
+              disabled={busy || !config?.canWrite || !canManage}
+              maxLength={512}
+            />
+          </label>
+          <button
+            className="primary"
+            disabled={
+              busy ||
+              !config?.canWrite ||
+              !canManage ||
+              clientId.trim().length < 8 ||
+              secret.trim().length < 8
+            }
+            onClick={() => void save()}
+          >
+            {busy ? 'Vérification…' : 'Vérifier et enregistrer'}
+          </button>
+        </div>
+        <p>
+          <a href="https://www.warcraftlogs.com/api/clients/" target="_blank" rel="noreferrer">
+            Créer ou retrouver les identifiants Warcraft Logs ↗
+          </a>{' '}
+          · L’ancienne clé unique de la feuille n’est pas compatible avec l’API v2.
+        </p>
+        {config && !config.canWrite && (
+          <p>Le remplacement est réservé au staff disposant du droit de gérer les événements.</p>
+        )}
+        {notice && <p role="status">{notice}</p>}
       </div>
-      <p>
-        <a href="https://www.warcraftlogs.com/api/clients/" target="_blank" rel="noreferrer">
-          Créer ou retrouver les identifiants Warcraft Logs ↗
-        </a>{' '}
-        · L’ancienne clé unique de la feuille n’est pas compatible avec l’API v2.
-      </p>
-      {config && !config.canWrite && (
-        <p>Le remplacement est réservé au staff disposant du droit de gérer les événements.</p>
-      )}
-      {notice && <p role="status">{notice}</p>}
     </details>
   );
 }

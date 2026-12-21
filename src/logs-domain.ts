@@ -20,9 +20,33 @@ export interface AnalyticsView {
   columns: AnalyticsColumn[];
   sections: { id: string; title: string; rows: { label: string; cells: AnalyticsCell[] }[] }[];
 }
+export interface GearIssue {
+  kind: 'missing' | 'bad' | 'undead' | 'good';
+  itemId: number;
+  slot: number;
+  item: string;
+  enchant: string | null;
+  enchantName: string;
+  reason: string;
+  boss?: string;
+}
+export interface GearIssuesOutput {
+  schema: 1;
+  rulesVersion: string;
+  configVersion: string;
+  players: {
+    id: number;
+    name: string;
+    class: string;
+    available: boolean;
+    issues: GearIssue[];
+    good: GearIssue[];
+  }[];
+}
 export interface AnalyticsOutput {
   schema: 1;
   engineVersion: string;
+  gearIssues?: GearIssuesOutput;
   report: string;
   title: string;
   raidDuration: number;
@@ -108,6 +132,41 @@ export function validateAnalyticsJob(
       !Array.isArray(o.fights)
     )
       throw Error('Le résultat de l’analyse est incomplet.');
+    if (o.gearIssues) {
+      const g = o.gearIssues;
+      if (
+        g.schema !== 1 ||
+        typeof g.rulesVersion !== 'string' ||
+        typeof g.configVersion !== 'string' ||
+        !Array.isArray(g.players) ||
+        g.players.length > 100 ||
+        g.players.some(
+          (p) =>
+            !Number.isInteger(p.id) ||
+            typeof p.name !== 'string' ||
+            p.name.length > 400 ||
+            typeof p.class !== 'string' ||
+            typeof p.available !== 'boolean' ||
+            ![p.issues, p.good].every(
+              (items) =>
+                Array.isArray(items) &&
+                items.length <= 256 &&
+                items.every(
+                  (i) =>
+                    ['missing', 'bad', 'undead', 'good'].includes(i.kind) &&
+                    Number.isFinite(i.itemId) &&
+                    Number.isFinite(i.slot) &&
+                    typeof i.item === 'string' &&
+                    typeof i.reason === 'string' &&
+                    typeof i.enchantName === 'string' &&
+                    (i.enchant === null || typeof i.enchant === 'string') &&
+                    (i.boss === undefined || typeof i.boss === 'string'),
+                ),
+            ),
+        )
+      )
+        throw Error('Le contrôle des équipements est incomplet.');
+    }
     for (const v of o.views)
       if (
         !v ||
