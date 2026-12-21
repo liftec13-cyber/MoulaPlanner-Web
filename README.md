@@ -1,9 +1,17 @@
-# MoulaPlanner Web — 0.4.3
+# MoulaPlanner Web — 0.4.4
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Changements partagés MPD / Web — 0.4.4
+
+- Après un refus explicite `SOURCE_CHANGED` ou `REVISION_CONFLICT`, relire les données centrales et reprendre seulement les déplacements compatibles. Les autres placements, spécialisations et inscriptions sont conservés.
+- Les anciens déplacements retenus pour ces deux motifs sont réévalués après ouverture. Aucun besoin d'abandonner un placement quand le joueur et sa destination n'ont pas été modifiés ailleurs.
+- Un joueur déplacé différemment, une destination occupée, un changement de configuration ou un événement archivé restent protégés ; la demande locale est conservée avec une explication précise. Trois reprises successives maximum, puis arrêt lisible.
+- Une réponse réseau inconnue garde exactement son UUID et son enveloppe. Les pauses serveur et les droits restent respectés. Le rafraîchissement partagé conserve sa fréquence de 30 secondes, y compris avec un brouillon compatible.
+- Aucun changement serveur, installation MPD/MPT ni envoi Discord pour les tests. Les scénarios multi-utilisateurs sont simulés ; la réception entre deux vrais clients doit être distinguée de ces tests.
 
 ## Brouillons et liaisons de personnages — 0.4.3
 

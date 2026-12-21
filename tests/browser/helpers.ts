@@ -32,6 +32,7 @@ export async function setup(
     signedOut?: boolean;
     rateLimit?: boolean;
     conflict?: boolean;
+    changingConflicts?: boolean;
     slow?: number;
     dropAck?: boolean;
     pendingSpec?: boolean;
@@ -53,6 +54,9 @@ export async function setup(
 ) {
   const calls: { name: string; body: any }[] = [],
     model = {
+      basis: structuredClone(basis),
+      deltaChanged: false,
+      refused: new Map<string, any>(),
       regs: structuredClone(registrations),
       bindings: new Map(
         registrations.map((r, i) => [
@@ -359,8 +363,11 @@ export async function setup(
         status: 'OK',
         documents: wireDocs,
         sourceBasis: opts.linkedCharacters
-          ? { ...basis, resolutionHead: '2' + model.linkRevision + (model.linksActive ? '1' : '0') }
-          : basis,
+          ? {
+              ...model.basis,
+              resolutionHead: '2' + model.linkRevision + (model.linksActive ? '1' : '0'),
+            }
+          : model.basis,
         token: 'a'.repeat(64),
         throughSequence: '10',
         nextKey: null,
@@ -408,22 +415,45 @@ export async function setup(
           ]),
         ),
       });
-    if (name === 'event_delta_v1') return ok({ status: 'OK', entries: [], throughSequence: '10' });
+    if (name === 'event_delta_v1')
+      return ok({
+        status: 'OK',
+        entries: model.deltaChanged ? [{ sequence: '11' }] : [],
+        throughSequence: model.deltaChanged ? '11' : '10',
+      });
     if (name === 'event_comps_apply_v1') {
       if (model.acks.has(body.op.operationId)) return ok(model.acks.get(body.op.operationId));
+      if (model.refused.has(body.op.operationId)) return ok(model.refused.get(body.op.operationId));
       if (opts.rateLimit && !model.limited) {
         model.limited = true;
         return ok({ code: 'RATE_LIMIT' }, 429, { 'retry-after': '2' });
       }
       if (opts.slow) await new Promise((r) => setTimeout(r, opts.slow));
-      if (opts.conflict) return ok({ status: 'REVISION_CONFLICT' });
+      if (opts.conflict) {
+        if (opts.changingConflicts) {
+          const current = model.comps.find((c) => c.id === body.op.command.compositionId);
+          if (current) current.revision = String(Number(current.revision) + 1);
+        }
+        return ok({ status: 'REVISION_CONFLICT' });
+      }
       const op = body.op,
         c = op.command,
         prior = model.comps.find((x) => x.id === c.compositionId);
       if (opts.otherRejection) return ok({ code: 'P0001', message: 'INVALID_BODY' }, 400);
       if (opts.rejectBindings) return ok({ code: 'P0001', message: 'RESOLUTION_CHANGED' }, 400);
-      if (opts.linkedCharacters && op.expectedRevision !== (prior?.revision || '0'))
-        return ok({ status: 'REVISION_CONFLICT' });
+      if (
+        c.sourceBasis.sourceHead !== model.basis.sourceHead ||
+        c.sourceBasis.configRevision !== model.basis.configRevision
+      ) {
+        const result = { status: 'SOURCE_CHANGED' };
+        model.refused.set(op.operationId, result);
+        return ok(result);
+      }
+      if (op.expectedRevision !== (prior?.revision || '0')) {
+        const result = { status: 'REVISION_CONFLICT' };
+        model.refused.set(op.operationId, result);
+        return ok(result);
+      }
       if (opts.linkedCharacters && c.kind !== 'DELETE') {
         const bad = c.slots.some((slot: any) => {
           const id = slot.registrationId.replace('bbbbbbbb', 'aaaaaaaa');
@@ -438,7 +468,10 @@ export async function setup(
         prior.content = { ...prior.content, deleted: true } as any;
       } else if (prior) {
         prior.revision = rev;
-        prior.content = { slots: c.slots, roleOverrides: c.roleOverrides };
+        prior.content = {
+          slots: structuredClone(c.slots),
+          roleOverrides: structuredClone(c.roleOverrides),
+        };
       } else
         model.comps.push({
           id: c.compositionId,
@@ -447,7 +480,10 @@ export async function setup(
           format: c.format,
           revision: rev,
           origin_key: c.originKey,
-          content: { slots: c.slots, roleOverrides: c.roleOverrides },
+          content: {
+            slots: structuredClone(c.slots),
+            roleOverrides: structuredClone(c.roleOverrides),
+          },
         });
       model.writes++;
       const ack = {
@@ -460,7 +496,7 @@ export async function setup(
         intentHash: c.intentHash ?? null,
         clientRevision: c.clientRevision ?? null,
         operationKind: c.kind,
-        sourceBasis: basis,
+        sourceBasis: { ...model.basis },
         requestDigest: createHash('sha256').update(canonical(op)).digest('hex'),
       };
       model.acks.set(op.operationId, ack);

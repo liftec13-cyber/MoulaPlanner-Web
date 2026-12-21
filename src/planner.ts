@@ -1,6 +1,7 @@
 import { createClient, type Session, type User } from '@supabase/supabase-js';
 import { Api, ApiError, sessionToken } from './api.ts';
 import { bindComposition, unchangedForBindingRecovery } from './bindings.ts';
+import { reconcileCompositions } from './reconcile.ts';
 import { CONFIGURED, PUBLIC_KEY, SUPABASE_URL, GUILD } from './config.ts';
 import { canonical, compositionIntent, digest, move, paste, specRule } from './domain.ts';
 import { compCommand, deleteCompCommand, specCommand, eventCommand, revision } from './commands.ts';
@@ -31,6 +32,8 @@ interface Draft {
   base: EventDetail;
   compositions: Composition[];
   conflict?: string;
+  reconciliations?: number;
+  rebasedFrom?: string;
 }
 export class Planner {
   ownerScope = '';
@@ -400,15 +403,14 @@ export class Planner {
       const draft = this.drafts[id];
       if (draft) {
         const inFlight = this.ops.some((o) => o.kind === 'comps' && o.eventId === id);
-        if (
-          !inFlight &&
-          !draft.conflict &&
-          draft.base.compositions.some((c) => {
-            const current = d.compositions.find((x) => x.id === c.id);
-            return current && current.revision !== c.revision;
-          })
-        ) {
-          draft.conflict = 'The composition changed on another client. Your draft is retained.';
+        if (!inFlight && !draft.conflict && this.writeLease) {
+          try {
+            draft.compositions = reconcileCompositions(draft.base, draft.compositions, d);
+            draft.base = d;
+            this.schedule(350);
+          } catch (e) {
+            draft.conflict = this.message(e);
+          }
           this.persist();
         }
         this.detail = { ...d, compositions: draft.compositions };
@@ -493,6 +495,11 @@ export class Planner {
     let retryAt = 0;
     try {
       await this.rights();
+      const rejected = this.ops.find((o) => this.canReconcile(o));
+      if (rejected) {
+        await this.recoverComposition(rejected.eventId, epoch, rejected);
+        return;
+      }
       let op = this.ops.find(
         (o) => o.kind === 'comps' && !['CONFLICT', 'FAILED'].includes(o.state),
       );
@@ -500,20 +507,7 @@ export class Planner {
         for (const [id, draft] of Object.entries(this.drafts)) {
           if (draft.conflict) continue;
           if (draft.base.bindingsVersion !== 1) {
-            const fresh = await this.api.detail(id);
-            if (epoch !== this.epoch) return;
-            if (!unchangedForBindingRecovery(draft.base, fresh)) {
-              draft.conflict =
-                'The event changed on another client. Your draft is retained. Open SYNC to review it.';
-              this.error = draft.conflict;
-              this.persist();
-              continue;
-            }
-            draft.base = fresh;
-            draft.compositions = draft.compositions.map((c) => bindComposition(c, fresh.players));
-            if (this.detail?.eventId === id)
-              this.detail = { ...fresh, compositions: draft.compositions };
-            this.persist();
+            if (!(await this.recoverComposition(id, epoch))) continue;
           }
           const base = draft.base.compositions,
             desired = draft.compositions;
@@ -557,6 +551,7 @@ export class Planner {
               kind: 'comps',
               eventId: id,
               compositionId: c.id,
+              rebasedFrom: draft.rebasedFrom,
               createdAt: Date.now(),
               state: 'LOCAL_PENDING',
             };
@@ -591,9 +586,10 @@ export class Planner {
             'REGISTRATION_WITHDRAWN',
             'IDEMPOTENCY_KEY_REUSED',
           ].includes(r.status)
-        )
+        ) {
           this.conflict(op, String(r.status));
-        else throw new ApiError(502, 'UNCONFIRMED_COMPOSITION');
+          if (this.canReconcile(op)) await this.recoverComposition(op.eventId, epoch, op);
+        } else throw new ApiError(502, 'UNCONFIRMED_COMPOSITION');
       } else {
         if (!wasPending) await this.api.edge(op.path, op.body);
         if (epoch !== this.epoch) return;
@@ -645,7 +641,7 @@ export class Planner {
       this.emit();
       if (
         epoch === this.epoch &&
-        (this.ops.some((o) => !['CONFLICT', 'FAILED'].includes(o.state)) ||
+        (this.ops.some((o) => !['CONFLICT', 'FAILED'].includes(o.state) || this.canReconcile(o)) ||
           Object.values(this.drafts).some((d) => !d.conflict)) &&
         this.retryCount < 5
       )
@@ -653,16 +649,106 @@ export class Planner {
           Math.max(
             this.api.pauseUntil - Date.now() + 100,
             retryAt - Date.now() + 100,
-            Object.values(this.drafts).some((d) => !d.conflict)
-              ? 350
-              : retryAt > Date.now()
-                ? 0
-                : this.ops.some((o) => o.kind !== 'comps')
-                  ? 15000
-                  : [500, 2000, 5000, 15000, 30000][this.retryCount] || 30000,
+            this.retryCount > 0
+              ? [500, 2000, 5000, 15000, 30000][this.retryCount] || 30000
+              : Object.values(this.drafts).some((d) => !d.conflict)
+                ? 350
+                : retryAt > Date.now()
+                  ? 0
+                  : this.ops.some((o) => o.kind !== 'comps')
+                    ? 15000
+                    : [500, 2000, 5000, 15000, 30000][this.retryCount] || 30000,
           ),
         );
     }
+  }
+  canReconcile(op: Operation) {
+    return (
+      op.kind === 'comps' &&
+      op.state === 'CONFLICT' &&
+      !op.recoveryBlocked &&
+      ['SOURCE_CHANGED', 'REVISION_CONFLICT'].includes(op.reason || '') &&
+      !!this.drafts[op.eventId]
+    );
+  }
+  async recoverComposition(id: string, epoch: number, rejected?: Operation) {
+    const draft = this.drafts[id];
+    if (
+      !draft ||
+      !this.can('compositions.manage') ||
+      this.ops.some(
+        (o) =>
+          o.eventId === id &&
+          o.kind === 'comps' &&
+          o !== rejected &&
+          !['CONFLICT', 'FAILED'].includes(o.state),
+      )
+    )
+      return false;
+    if ((draft.reconciliations || 0) >= 3) {
+      if (rejected) rejected.recoveryBlocked = true;
+      draft.conflict =
+        'The event keeps changing. Your move is retained; review the current placements.';
+      this.persist();
+      return false;
+    }
+    // An uncertain write must retain its original UUID/body. Only a known
+    // SOURCE_CHANGED/REVISION_CONFLICT rejection enters this read/rebase path.
+    const index = await this.api.index();
+    if (epoch !== this.epoch || !this.can('compositions.manage') || this.drafts[id] !== draft)
+      return false;
+    if (!index.events.some((e) => e.id === id)) {
+      if (rejected) rejected.recoveryBlocked = true;
+      draft.conflict = 'This event is archived or no longer active. Your changes are retained.';
+      this.persist();
+      return false;
+    }
+    const fresh = await this.api.detail(id);
+    if (epoch !== this.epoch || !this.can('compositions.manage') || this.drafts[id] !== draft)
+      return false;
+    const previous = rejected?.body.op;
+    const confirmed = fresh.compositions.find((c) => c.id === rejected?.compositionId);
+    if (
+      previous &&
+      canonical(fresh.basis) === canonical(previous.command.sourceBasis) &&
+      (confirmed?.revision || '0') === previous.expectedRevision
+    ) {
+      rejected!.recoveryBlocked = true;
+      rejected!.reason =
+        'No newer shared version was available to safely retry. Your move is retained.';
+      draft.conflict = rejected!.reason;
+      this.error = draft.conflict;
+      this.persist();
+      return false;
+    }
+    let updated: Composition[];
+    try {
+      updated = reconcileCompositions(draft.base, draft.compositions, fresh);
+    } catch (e) {
+      const reason = this.message(e);
+      if (rejected) {
+        rejected.recoveryBlocked = true;
+        rejected.reason = reason;
+      }
+      draft.conflict = reason;
+      this.error = reason;
+      this.persist();
+      return false;
+    }
+    draft.base = fresh;
+    draft.compositions = updated;
+    draft.reconciliations = (draft.reconciliations || 0) + 1;
+    delete draft.conflict;
+    if (rejected) {
+      draft.rebasedFrom = rejected.operationId;
+      this.ops = this.ops.filter((o) => o !== rejected);
+    }
+    this.retryCount = 0;
+    if (this.detail?.eventId === id) this.detail = { ...fresh, compositions: updated };
+    this.notice = 'Latest shared placements loaded. Saving your compatible move…';
+    this.error = this.pendingConflict();
+    this.persist();
+    return true;
   }
   pendingConflict() {
     return (
@@ -815,6 +901,8 @@ export class Planner {
     const d = this.drafts[op.eventId];
     if (d) {
       delete d.conflict;
+      d.reconciliations = 0;
+      delete d.rebasedFrom;
       if (removing) {
         d.base.compositions = d.base.compositions.filter((item) => item.id !== c.compositionId);
         d.compositions = d.compositions.filter((item) => item.id !== c.compositionId);
@@ -1316,8 +1404,7 @@ export class Planner {
         if (r.status === 'RESET_REQUIRED' || r.entries?.length) {
           this.readBusy = false;
           await this.refreshIndex();
-          if (!this.drafts[this.selected] && !this.ops.some((o) => o.eventId === this.selected))
-            await this.refreshDetail();
+          await this.refreshDetail();
         } else if (r.throughSequence) this.cursor = String(r.throughSequence);
       } catch (e) {
         if (epoch === this.epoch) {

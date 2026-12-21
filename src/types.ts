@@ -74,6 +74,8 @@ export interface Operation {
   reason?: string;
   reads?: number;
   recoveryOf?: string;
+  recoveryBlocked?: boolean;
+  rebasedFrom?: string;
   legacyRechecked?: boolean;
   legacyEventRetirePending?: boolean;
 }
