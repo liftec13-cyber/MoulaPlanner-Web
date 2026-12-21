@@ -1102,3 +1102,37 @@
 .logs-role-tabs button:not(.selected):nth-child(6) {
   border-top-color: #d58eaf;
 }
+
+/* Percentage quality overrides the decorative family of the row. */
+.logs-matrix .logs-percent {
+  display: inline-block;
+  font-weight: 700;
+  border-radius: 3px;
+  padding: 1px 4px;
+  white-space: nowrap;
+}
+.logs-matrix .logs-percent-good {
+  color: #8ce2aa;
+  background: #193b2b;
+  box-shadow: inset 0 0 0 1px #345e43;
+}
+.logs-matrix .logs-percent-medium {
+  color: #ffd08a;
+  background: #453018;
+  box-shadow: inset 0 0 0 1px #79552a;
+}
+.logs-matrix .logs-percent-bad {
+  color: #ffabb7;
+  background: #48232b;
+  box-shadow: inset 0 0 0 1px #7f3b49;
+}
+.logs-matrix .logs-percent-neutral {
+  color: #c4cfdf;
+  background: transparent;
+  padding-left: 0;
+  padding-right: 0;
+}
+.logs-matrix a .logs-percent {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

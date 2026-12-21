@@ -34,6 +34,34 @@ function fixture() {
       })),
     },
   ];
+  sections.push({
+    id: 'percentages',
+    title: 'Percentages',
+    rows: [
+      {
+        label: 'temporary enchant uptime',
+        cells: columns.map((c, i) =>
+          c.type === 'class' ? '' : i === 1 ? '95%' : i === 2 ? '80%' : '40%',
+        ),
+      },
+      {
+        label: 'Healing Touch (overheal%)',
+        cells: columns.map((c) => (c.type === 'class' ? '' : '8 (55%)')),
+      },
+      {
+        label: 'Critical incoming (Melee hits)',
+        cells: columns.map((c) => (c.type === 'class' ? '' : '20 (2%)')),
+      },
+      {
+        label: 'relative active % on single target',
+        cells: columns.map((c) => (c.type === 'class' ? '' : '99%')),
+      },
+      {
+        label: 'Critical outgoing',
+        cells: columns.map((c) => (c.type === 'class' ? '' : '40 (40%)')),
+      },
+    ],
+  });
   const castRows = Array.from({ length: 8 }, (_, r) => ({
     label: '',
     cells: columns.map((c) =>
@@ -178,7 +206,7 @@ test('1920 desktop fits twenty players and all metric rows without a vertical in
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Colors/logs-compact-1920.png',
+    path: '../Build/LogsAnalytics-Percentages/logs-compact-1920.png',
     fullPage: true,
   });
   await page.getByLabel('Rechercher un joueur dans les logs').fill('Rogue');
@@ -197,7 +225,7 @@ test('1440 layout contains overflow inside the matrix and leaves the first metri
   expect(Math.abs(after!.x - before!.x)).toBeLessThan(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Colors/logs-compact-1440.png',
+    path: '../Build/LogsAnalytics-Percentages/logs-compact-1440.png',
     fullPage: true,
   });
 });
@@ -219,7 +247,10 @@ test('class-specific cast panels retain spell names and zero usage without empty
       .getByRole('cell')
       .first(),
   ).toHaveText('0');
-  await page.screenshot({ path: '../Build/LogsAnalytics-Colors/logs-casts.png', fullPage: true });
+  await page.screenshot({
+    path: '../Build/LogsAnalytics-Percentages/logs-casts.png',
+    fullPage: true,
+  });
 });
 test('Gear Issues filters preserve the unknown verdict and show conforming enchants only on request', async ({
   page,
@@ -236,7 +267,10 @@ test('Gear Issues filters preserve the unknown verdict and show conforming encha
   await expect(page.getByText(/Warcraft Logs ne fournit pas l’équipement/)).toBeVisible();
   await page.getByLabel('Rechercher un joueur dans les logs').fill('Rogue');
   await expect(page.locator('.logs-gear-player')).toHaveCount(1);
-  await page.screenshot({ path: '../Build/LogsAnalytics-Colors/logs-gear.png', fullPage: true });
+  await page.screenshot({
+    path: '../Build/LogsAnalytics-Percentages/logs-gear.png',
+    fullPage: true,
+  });
 });
 test('mobile Gear Issues and matrices have no page overflow and existing Event actions stay usable', async ({
   page,
@@ -248,7 +282,7 @@ test('mobile Gear Issues and matrices have no page overflow and existing Event a
   await expect(page.getByText('Synthetic Helm', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Colors/logs-gear-mobile.png',
+    path: '../Build/LogsAnalytics-Percentages/logs-gear-mobile.png',
     fullPage: true,
   });
   await page.getByRole('button', { name: 'Event', exact: true }).click();
@@ -274,7 +308,7 @@ test('clicking the left item hides unused players, packs users left and toggles 
   await expect(page.locator('.logs-player-heading')).toHaveCount(expected);
   expect((await page.locator('.logs-matrix').boundingBox())!.width).toBeLessThan(1200);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Colors/logs-item-filter.png',
+    path: '../Build/LogsAnalytics-Percentages/logs-item-filter.png',
     fullPage: true,
   });
   await row.click();
@@ -304,4 +338,44 @@ test('spell filtering stays inside its class and an empty result remains reversi
   await expect(page.locator('.logs-player-heading')).toHaveCount(2);
   await page.getByLabel('Sorts / activité').uncheck();
   await expect(page.locator('.logs-player-heading')).toHaveCount(20);
+});
+
+test('percentages use the correct direction while counts and local filters retain their meaning', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByLabel('Tableau', { exact: true }).selectOption('percentages');
+  const uptime = page.getByRole('row').filter({
+    has: page.getByRole('button', { name: 'temporary enchant uptime', exact: true }),
+  });
+  await expect(uptime.getByRole('cell').nth(0).locator('.logs-percent-good')).toHaveText('95%');
+  await expect(uptime.getByRole('cell').nth(1).locator('.logs-percent-medium')).toHaveText('80%');
+  await expect(uptime.getByRole('cell').nth(2).locator('.logs-percent-bad')).toHaveText('40%');
+  const healing = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('button', { name: 'Healing Touch (overheal%)', exact: true }) })
+    .getByRole('cell')
+    .first();
+  await expect(healing).toHaveText('8 (55%)');
+  await expect(healing.locator('.logs-percent-bad')).toHaveText('55%');
+  await expect(healing.locator('.logs-percent')).toHaveAttribute('title', /sursoin/);
+  const relative = page.getByRole('row').filter({
+    has: page.getByRole('button', { name: 'relative active % on single target', exact: true }),
+  });
+  await expect(relative.getByRole('cell').first().locator('.logs-percent-neutral')).toHaveText(
+    '99%',
+  );
+  const critical = page.getByRole('row').filter({
+    has: page.getByRole('button', { name: 'Critical incoming (Melee hits)', exact: true }),
+  });
+  await expect(critical.getByRole('cell').first().locator('.logs-percent-bad')).toHaveText('2%');
+  await page.getByRole('button', { name: 'temporary enchant uptime', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'temporary enchant uptime', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.logs-player-heading')).toHaveCount(20);
+  await page.screenshot({
+    path: '../Build/LogsAnalytics-Percentages/percentages-desktop.png',
+    fullPage: true,
+  });
 });
