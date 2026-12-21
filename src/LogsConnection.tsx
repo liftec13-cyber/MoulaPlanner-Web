@@ -41,17 +41,41 @@ export function LogsConnection({ canManage }: { canManage: boolean }) {
     setClientId('');
     setSecret('');
     setNotice('');
-    void p.api
-      .edge('moula-logs-analytics', { action: 'CONFIG' }, true)
-      .then((v) => {
-        if (active) setConfig(verified(v));
-      })
-      .catch(() => {
-        if (active)
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempts = 0;
+    const read = async () => {
+      try {
+        attempts++;
+        const value = verified(
+          await p.api.edge('moula-logs-analytics', { action: 'CONFIG' }, true),
+        );
+        if (active) {
+          setConfig(value);
+          setNotice('');
+        }
+      } catch (e) {
+        if (!active) return;
+        const retryable =
+          e instanceof ApiError && (e.status === 429 || e.status === 0 || e.status >= 500);
+        if (retryable && attempts < 4) {
+          setNotice('Vérification différée ; reprise automatique en cours.');
+          const pause = Math.max(
+            e.retryAt,
+            p.api.retryAt('/functions/v1/moula-logs-analytics', { action: 'CONFIG' }),
+          );
+          timer = setTimeout(
+            () => void read(),
+            Math.max(1000 * 2 ** attempts, pause - Date.now() + 100),
+          );
+        } else {
           setNotice('État de la connexion indisponible. Rouvre cet onglet pour réessayer.');
-      });
+        }
+      }
+    };
+    void read();
     return () => {
       active = false;
+      clearTimeout(timer);
       mounted.current = false;
     };
   }, [owner]);
@@ -101,7 +125,15 @@ export function LogsConnection({ canManage }: { canManage: boolean }) {
     <details className="logs-connection">
       <summary>
         Connexion Warcraft Logs{' '}
-        <span>{config?.configured ? 'Configurée' : config ? 'À configurer' : 'Vérification…'}</span>
+        <span>
+          {config?.configured
+            ? 'Configurée'
+            : config
+              ? 'À configurer'
+              : notice.startsWith('État')
+                ? 'Indisponible'
+                : 'Vérification…'}
+        </span>
       </summary>
       <div className="logs-connection-body">
         <p>

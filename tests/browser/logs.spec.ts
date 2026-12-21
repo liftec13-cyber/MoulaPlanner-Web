@@ -185,3 +185,65 @@ test('mobile credentials and analysis controls fit the viewport', async ({ page 
   await expect(page.getByLabel('Client Secret', { exact: true })).toBeVisible();
   await page.screenshot({ path: '../Build/LogsAnalytics-051/logs-mobile.png', fullPage: true });
 });
+
+test('connection state resumes after the concurrent report read receives a busy response', async ({
+  page,
+}) => {
+  await setup(page);
+  let reads = 0;
+  await page.route('**/functions/v1/moula-logs-analytics', async (r) => {
+    expect(r.request().postDataJSON().action).toBe('CONFIG');
+    reads++;
+    if (reads <= 2)
+      await r.fulfill({
+        status: 429,
+        headers: { 'Retry-After': '1' },
+        json: { status: 'ANALYTICS_BUSY' },
+      });
+    else await r.fulfill({ json: config });
+  });
+  await page.getByRole('button', { name: 'Logs Analytics', exact: true }).click();
+  await page.locator('.logs-connection summary').click();
+  await expect(
+    page.getByText('Vérification différée ; reprise automatique en cours.'),
+  ).toBeVisible();
+  await expect(page.locator('.logs-connection summary')).toContainText('Configurée');
+  await expect(page.getByLabel('Client ID', { exact: true })).toBeEnabled();
+  expect(reads).toBe(3);
+});
+test('connection retries stop when leaving the logs page', async ({ page }) => {
+  await setup(page);
+  let reads = 0;
+  await page.route('**/functions/v1/moula-logs-analytics', async (r) => {
+    reads++;
+    await r.fulfill({
+      status: 429,
+      headers: { 'Retry-After': '1' },
+      json: { status: 'ANALYTICS_BUSY' },
+    });
+  });
+  await page.getByRole('button', { name: 'Logs Analytics', exact: true }).click();
+  await page.locator('.logs-connection summary').click();
+  await expect(
+    page.getByText('Vérification différée ; reprise automatique en cours.'),
+  ).toBeVisible();
+  const beforeLeaving = reads;
+  await page.getByRole('button', { name: 'Event', exact: true }).click();
+  await page.waitForTimeout(2300);
+  expect(reads).toBe(beforeLeaving);
+});
+test('denied connection state does not retry and no longer claims to be checking', async ({
+  page,
+}) => {
+  await setup(page);
+  let reads = 0;
+  await page.route('**/functions/v1/moula-logs-analytics', async (r) => {
+    reads++;
+    await r.fulfill({ status: 403, json: { status: 'STAFF_REQUIRED' } });
+  });
+  await page.getByRole('button', { name: 'Logs Analytics', exact: true }).click();
+  await expect(page.locator('.logs-connection summary')).toContainText('Indisponible');
+  await page.locator('.logs-connection summary').click();
+  await expect(page.getByLabel('Client Secret', { exact: true })).toBeDisabled();
+  expect(reads).toBe(2);
+});
