@@ -1,9 +1,15 @@
-# MoulaPlanner Web — 0.4.2
+# MoulaPlanner Web — 0.4.3
 
 Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Brouillons et liaisons de personnages — 0.4.3
+
+- Les anciennes liaisons vides (`null`) sont reconnues comme des données à actualiser, comme les anciennes liaisons absentes. Une lecture cohérente ajoute un marqueur de version ; une liaison réellement non résolue peut rester vide sans relancer les lectures en boucle.
+- Un ancien refus `P0001` peut revérifier une seule fois son enveloppe inchangée. Seul un refus explicite de liaison autorise ensuite une reprise avec les identités actualisées et le même placement ; un changement des données métier reste un conflit.
+- La reprise après refus de liaison renouvelle le registre des personnages. Les placements en attente, UUID d'une réponse inconnue, permissions, signatures et révisions restent protégés. Aucun changement serveur ou des applications installées.
 
 ## Création des événements — 0.4.2
 

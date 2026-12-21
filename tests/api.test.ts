@@ -305,7 +305,9 @@ test('detail reads coherent resolutions and caches the registry only under the c
       });
     },
   );
-  assert.equal((await api.detail(EVENT)).players[0].characterId, character);
+  const initial = await api.detail(EVENT);
+  assert.equal(initial.bindingsVersion, 1);
+  assert.equal(initial.players[0].characterId, character);
   await api.detail(EVENT);
   assert.equal(registryReads, 1);
   head = '2';

@@ -42,6 +42,7 @@ export interface RaidEvent {
   raw: Json;
 }
 export interface EventDetail {
+  bindingsVersion?: 1;
   eventId: string;
   players: Player[];
   compositions: Composition[];

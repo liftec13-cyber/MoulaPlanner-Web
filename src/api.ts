@@ -304,6 +304,7 @@ export class Api {
           registry.links,
         );
         return {
+          bindingsVersion: 1,
           eventId,
           players,
           compositions: c.documents.filter((c) => !c.content?.deleted).map(normalizeComposition),

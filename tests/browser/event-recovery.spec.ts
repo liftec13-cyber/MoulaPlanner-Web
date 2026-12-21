@@ -90,7 +90,24 @@ test('existing pending receipt is preserved without a second create', async ({ p
     .toBeGreaterThan(1);
   const saved = await outbox(page);
   expect(saved).toHaveLength(1);
-  expect(saved[0].state).toBe('PENDING');
+  await expect
+    .poll(async () =>
+      page.evaluate(async () => {
+        const { planner } = await import('/src/planner.ts');
+        return planner.ops[0]?.state;
+      }),
+    )
+    .toBe('PENDING');
+  // The durable checkpoint can still be SENDING while the known pending
+  // receipt is being read. The loader must restore it as PENDING, without
+  // discarding its original envelope or issuing another CREATE.
+  const restored = await page.evaluate(async (owner: string) => {
+    const { readOutbox } = await import('/src/outbox.ts');
+    return readOutbox(owner);
+  }, OWNER);
+  expect(restored).toHaveLength(1);
+  expect(restored[0].state).toBe('PENDING');
+  expect(restored[0].body).toEqual(commands(s)[0].body);
   expect(commands(s)).toHaveLength(1);
   expect(s.model.eventCreateEffects).toBe(1);
 });

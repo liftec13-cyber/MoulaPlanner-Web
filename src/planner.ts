@@ -499,7 +499,7 @@ export class Planner {
       if (!op) {
         for (const [id, draft] of Object.entries(this.drafts)) {
           if (draft.conflict) continue;
-          if (draft.base.players.some((p) => p.characterId === undefined)) {
+          if (draft.base.bindingsVersion !== 1) {
             const fresh = await this.api.detail(id);
             if (epoch !== this.epoch) return;
             if (!unchangedForBindingRecovery(draft.base, fresh)) {
@@ -673,8 +673,9 @@ export class Planner {
   }
   recheckLegacyBindingRejections() {
     if (!this.writeLease) return;
-    // Older builds stored only P0001, hiding the business reason. Re-submit the
-    // exact rejected envelope once, keeping its UUID/CAS; never guess its cause.
+    // Older builds stored P0001 and null character IDs, hiding both the
+    // business reason and the missing binding read. Recheck that exact rejected
+    // envelope once, keeping its UUID/CAS; never infer its business outcome.
     for (const op of this.ops) {
       const draft = this.drafts[op.eventId];
       if (
@@ -683,7 +684,8 @@ export class Planner {
         !op.legacyRechecked &&
         op.reason?.endsWith('(P0001)') &&
         op.body.op?.command?.kind === 'DRAFT' &&
-        draft?.base.players.some((p) => p.characterId === undefined)
+        draft &&
+        draft.base.bindingsVersion !== 1
       ) {
         op.legacyRechecked = true;
         op.state = 'LOCAL_PENDING';
@@ -740,6 +742,9 @@ export class Planner {
     const draft = this.drafts[op.eventId],
       command = op.body.op?.command;
     if (op.kind !== 'comps' || op.recoveryOf || command?.kind !== 'DRAFT' || !draft) return false;
+    // A definite binding refusal requires a fresh registry, even if its cached
+    // basis was unchanged. Unknown outcomes never enter this recovery path.
+    this.api.characterRegistry = null;
     const fresh = await this.api.detail(op.eventId);
     if (
       epoch !== this.epoch ||
