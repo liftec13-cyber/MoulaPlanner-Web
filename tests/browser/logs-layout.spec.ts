@@ -178,7 +178,7 @@ test('1920 desktop fits twenty players and all metric rows without a vertical in
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Layout/logs-compact-1920.png',
+    path: '../Build/LogsAnalytics-Colors/logs-compact-1920.png',
     fullPage: true,
   });
   await page.getByLabel('Rechercher un joueur dans les logs').fill('Rogue');
@@ -197,7 +197,7 @@ test('1440 layout contains overflow inside the matrix and leaves the first metri
   expect(Math.abs(after!.x - before!.x)).toBeLessThan(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Layout/logs-compact-1440.png',
+    path: '../Build/LogsAnalytics-Colors/logs-compact-1440.png',
     fullPage: true,
   });
 });
@@ -219,7 +219,7 @@ test('class-specific cast panels retain spell names and zero usage without empty
       .getByRole('cell')
       .first(),
   ).toHaveText('0');
-  await page.screenshot({ path: '../Build/LogsAnalytics-Layout/logs-casts.png', fullPage: true });
+  await page.screenshot({ path: '../Build/LogsAnalytics-Colors/logs-casts.png', fullPage: true });
 });
 test('Gear Issues filters preserve the unknown verdict and show conforming enchants only on request', async ({
   page,
@@ -236,7 +236,7 @@ test('Gear Issues filters preserve the unknown verdict and show conforming encha
   await expect(page.getByText(/Warcraft Logs ne fournit pas l’équipement/)).toBeVisible();
   await page.getByLabel('Rechercher un joueur dans les logs').fill('Rogue');
   await expect(page.locator('.logs-gear-player')).toHaveCount(1);
-  await page.screenshot({ path: '../Build/LogsAnalytics-Layout/logs-gear.png', fullPage: true });
+  await page.screenshot({ path: '../Build/LogsAnalytics-Colors/logs-gear.png', fullPage: true });
 });
 test('mobile Gear Issues and matrices have no page overflow and existing Event actions stay usable', async ({
   page,
@@ -248,7 +248,7 @@ test('mobile Gear Issues and matrices have no page overflow and existing Event a
   await expect(page.getByText('Synthetic Helm', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Layout/logs-gear-mobile.png',
+    path: '../Build/LogsAnalytics-Colors/logs-gear-mobile.png',
     fullPage: true,
   });
   await page.getByRole('button', { name: 'Event', exact: true }).click();
@@ -274,7 +274,7 @@ test('clicking the left item hides unused players, packs users left and toggles 
   await expect(page.locator('.logs-player-heading')).toHaveCount(expected);
   expect((await page.locator('.logs-matrix').boundingBox())!.width).toBeLessThan(1200);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Layout/logs-item-filter.png',
+    path: '../Build/LogsAnalytics-Colors/logs-item-filter.png',
     fullPage: true,
   });
   await row.click();

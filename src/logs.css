@@ -1011,3 +1011,94 @@
     max-height: none;
   }
 }
+
+/* Sheet-inspired row families, with dark surfaces and readable foregrounds. */
+.logs-tone-rose {
+  --logs-row-rgb: 232 114 133;
+  --logs-row-text: #ffb8c5;
+}
+.logs-tone-amber {
+  --logs-row-rgb: 221 159 84;
+  --logs-row-text: #f5ca91;
+}
+.logs-tone-gold {
+  --logs-row-rgb: 207 187 86;
+  --logs-row-text: #f0df9e;
+}
+.logs-tone-green {
+  --logs-row-rgb: 105 186 121;
+  --logs-row-text: #ade4ba;
+}
+.logs-tone-teal {
+  --logs-row-rgb: 86 180 179;
+  --logs-row-text: #a4dedd;
+}
+.logs-tone-blue {
+  --logs-row-rgb: 103 162 226;
+  --logs-row-text: #b7d8ff;
+}
+.logs-tone-violet {
+  --logs-row-rgb: 165 130 223;
+  --logs-row-text: #d7beff;
+}
+.logs-tone-pink {
+  --logs-row-rgb: 206 130 182;
+  --logs-row-text: #f0beda;
+}
+.logs-tone-slate {
+  --logs-row-rgb: 135 157 184;
+  --logs-row-text: #c4d2e6;
+}
+.logs-matrix tbody tr th {
+  background:
+    linear-gradient(90deg, rgb(var(--logs-row-rgb) / 0.23), rgb(var(--logs-row-rgb) / 0.15)),
+    #101820;
+  color: var(--logs-row-text);
+  border-left: 3px solid rgb(var(--logs-row-rgb) / 0.85);
+}
+.logs-matrix tbody tr td {
+  background: rgb(var(--logs-row-rgb) / 0.09);
+  border-bottom-color: rgb(var(--logs-row-rgb) / 0.19);
+}
+.logs-matrix tbody tr:nth-child(even) td {
+  background: rgb(var(--logs-row-rgb) / 0.13);
+}
+.logs-matrix tbody td.logs-has-value {
+  color: var(--logs-row-text);
+}
+.logs-matrix tbody tr:hover th,
+.logs-matrix tbody tr:hover td {
+  background: rgb(var(--logs-row-rgb) / 0.27);
+}
+.logs-matrix tbody tr.logs-total-row th,
+.logs-matrix tbody tr.logs-total-row td {
+  background: rgb(var(--logs-row-rgb) / 0.22);
+}
+.logs-matrix tbody tr.logs-filter-row th,
+.logs-matrix tbody tr.logs-filter-row td {
+  background: rgb(var(--logs-row-rgb) / 0.3);
+  border-top-color: #ef7191;
+  border-bottom-color: #ef7191;
+}
+.logs-matrix .logs-group-row th,
+.logs-matrix .logs-name-row th.logs-player-heading {
+  background: color-mix(in srgb, var(--logs-class-color, #8ca0ba) 12%, #151e2a);
+}
+.logs-role-tabs button:not(.selected):nth-child(1) {
+  border-top-color: #64b7b2;
+}
+.logs-role-tabs button:not(.selected):nth-child(2) {
+  border-top-color: #72a8e8;
+}
+.logs-role-tabs button:not(.selected):nth-child(3) {
+  border-top-color: #7bc48b;
+}
+.logs-role-tabs button:not(.selected):nth-child(4) {
+  border-top-color: #d4a36a;
+}
+.logs-role-tabs button:not(.selected):nth-child(5) {
+  border-top-color: #ab8fdb;
+}
+.logs-role-tabs button:not(.selected):nth-child(6) {
+  border-top-color: #d58eaf;
+}

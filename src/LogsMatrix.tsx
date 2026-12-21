@@ -1,5 +1,6 @@
 import { memo, useMemo, useState, type CSSProperties } from 'react';
 import { asset } from './config.ts';
+import { rowTone } from './logs-colors.ts';
 import { CLASS_COLORS } from './domain.ts';
 import type { AnalyticsCell, AnalyticsView } from './logs-domain.ts';
 import {
@@ -43,6 +44,8 @@ function Matrix({
   activeRow,
   onFilter,
   filtered = false,
+  sectionId,
+  spellClass,
 }: {
   players: VisiblePlayer[];
   rows: (AnalyticsView['sections'][number]['rows'][number] & { index?: number })[];
@@ -51,6 +54,8 @@ function Matrix({
   activeRow?: number;
   onFilter: (row: number) => void;
   filtered?: boolean;
+  sectionId: string;
+  spellClass?: string;
 }) {
   const groups = playerGroups(players);
   return (
@@ -104,7 +109,9 @@ function Matrix({
                 key={index}
                 title={c.name}
                 className="logs-player-heading"
-                style={{ color: color(c.class) }}
+                style={
+                  { color: color(c.class), '--logs-class-color': color(c.class) } as CSSProperties
+                }
               >
                 <img src={asset('Classes/' + c.class.toLowerCase())} alt="" />
                 <span>{c.name}</span>
@@ -117,9 +124,13 @@ function Matrix({
             <tr
               key={r}
               className={
+                'logs-tone-' +
+                rowTone(row.label, sectionId, spellClass) +
+                ' ' +
                 (/^(total |# of deaths|relative active|estimated active)/i.test(row.label)
                   ? 'logs-total-row'
-                  : '') + (activeRow === (row.index ?? r) ? ' logs-filter-row' : '')
+                  : '') +
+                (activeRow === (row.index ?? r) ? ' logs-filter-row' : '')
               }
             >
               <th scope="row" title={row.label}>
@@ -226,6 +237,8 @@ export const LogsMatrix = memo(function LogsMatrix({
                     players={players.filter((p) => p.column.class === g.className)}
                     rows={rows}
                     grouped={false}
+                    sectionId={section.id}
+                    spellClass={g.className}
                     filtered={!!filter}
                     activeRow={filter?.className === g.className ? filter.row : undefined}
                     onFilter={(row) => toggle(row, g.className)}
@@ -245,6 +258,7 @@ export const LogsMatrix = memo(function LogsMatrix({
           activeRow={filter?.row}
           onFilter={(row) => toggle(row)}
           rows={section.rows}
+          sectionId={section.id}
           label={section.title}
         />
       )}

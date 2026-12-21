@@ -148,7 +148,7 @@ test('completed analysis attaches to the chosen archive and can be retrieved aft
   await expect(page.getByRole('row', { name: 'Synthetic Potion 3' })).toBeVisible();
   expect(calls.filter((c) => c.action === 'START')).toHaveLength(1);
   expect(calls.filter((c) => c.action === 'PUMP')).toHaveLength(0);
-  await page.screenshot({ path: '../Build/LogsAnalytics-Layout/archive-logs.png', fullPage: true });
+  await page.screenshot({ path: '../Build/LogsAnalytics-Colors/archive-logs.png', fullPage: true });
 });
 test('an unfinished analysis cannot be added and no archive is changed merely by opening the dialog', async ({
   page,
@@ -219,7 +219,7 @@ test('mobile archive has the fifth tab and the saved report stays within the pag
   await expect(page.getByRole('heading', { name: output.title })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({
-    path: '../Build/LogsAnalytics-Layout/archive-logs-mobile.png',
+    path: '../Build/LogsAnalytics-Colors/archive-logs-mobile.png',
     fullPage: true,
   });
 });
