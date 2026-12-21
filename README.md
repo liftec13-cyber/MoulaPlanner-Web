@@ -1,9 +1,21 @@
-# MoulaPlanner Web — 0.4.4
+# MoulaPlanner Web — 0.5.0
 
-Application autonome : **Event / Calendar**, **Comps** et **Archives**, avec les couleurs,
+Application autonome : **Event / Calendar**, **Comps**, **Archives** et **Logs Analytics**, avec les couleurs,
 polices, icônes de spécialisation et logo de MPD. Les données restent dans le
 projet Supabase existant. Les autres modules MPD et les fichiers de l'addon ne sont
 pas gérés par le navigateur.
+
+## Logs Analytics — 0.5.0
+
+- Onglet à droite d’Archives. Analyse explicite d’un rapport Warcraft Logs Forever, avec les vues General, Caster, Healer, Physical, Tank et leurs tableaux de sorts/activité.
+- Calculs et configuration repris de la feuille RPB fournie ; provenance des sources conservée côté serveur. Les neuf vues sont construites sans exécuter une formule arbitraire.
+- Connexion API v2 : Client ID et Client Secret masqués, vérifiés avant remplacement. Aucun secret enregistré dans le navigateur ou dans ce dépôt public. L’ancienne clé API v1 de la feuille n’est pas acceptée comme identifiant v2.
+- Lecture réservée au staff avec `events.read` et `registrations.read`. Remplacement réservé au même staff avec `events.manage`, recontrôlé après la vérification des nouveaux identifiants. Le secret existant n’est jamais renvoyé au navigateur.
+- Cache central distinct des événements/compositions, expiration de 24 h et admission bornée à huit analyses distinctes. Les mêmes paramètres et données du rapport réutilisent l’analyse existante ; reprise par étape après une interruption, avec bail contre les doubles lectures.
+- Les pauses Warcraft Logs ne bloquent pas les endpoints Event/Comps. Le rafraîchissement partagé reste à 30 secondes. Une analyse avance seulement pendant l’ouverture de Logs Analytics et reprend au retour ; aucun nouveau Cron ni envoi Discord.
+- Tests locaux avec données fictives. Comparaison numérique d’un vrai rapport avec la feuille et connexion WCL réelle encore nécessaires après activation. Aucun résultat de performance ou de parité complète n’est revendiqué avant cette comparaison.
+
+L’activation exige la migration privée et le service `moula-logs-analytics` préparés dans le projet serveur, plus un secret Edge `MOULA_LOGS_CREDENTIAL_KEY` généré aléatoirement (32 octets en base64). Il enveloppe les identifiants avec Web Crypto AES-GCM avant leur enregistrement dans Vault : même les paramètres SQL ne contiennent pas le secret en clair. Cette clé serveur doit être conservée ; la changer sans reprise rendrait les identifiants précédents illisibles. Les identifiants WCL sont ensuite saisis uniquement dans le formulaire protégé de la webapp.
 
 ## Changements partagés MPD / Web — 0.4.4
 

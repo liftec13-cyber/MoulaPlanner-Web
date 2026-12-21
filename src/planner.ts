@@ -168,7 +168,7 @@ export class Planner {
       const pauses = JSON.parse(
         localStorage.getItem('moula-web:pauses:1:' + session.user.id) || '{}',
       );
-      for (const scope of ['staff:STATE', 'staff:RECEIPTS', 'staff:COMMAND']) {
+      for (const scope of ['staff:STATE', 'staff:RECEIPTS', 'staff:COMMAND', 'analytics']) {
         const t = pauses?.[scope];
         if (Number.isFinite(t) && t > Date.now() && t <= Date.now() + 86400000)
           this.api.pauses.set(scope, t);

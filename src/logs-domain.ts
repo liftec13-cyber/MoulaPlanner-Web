@@ -1,0 +1,133 @@
+export interface AnalyticsInput {
+  report: string;
+  mode: 'bosses' | 'trash' | 'all';
+  fight: string;
+  noWipes: boolean;
+  zoneVisit: number | null;
+}
+export type AnalyticsCell = string | number | { text: string; value?: number; url?: string };
+export interface AnalyticsColumn {
+  type: 'player' | 'class';
+  id?: number;
+  name?: string;
+  class: string;
+  role?: string;
+}
+export interface AnalyticsView {
+  id: string;
+  role: string;
+  casts: boolean;
+  columns: AnalyticsColumn[];
+  sections: { id: string; title: string; rows: { label: string; cells: AnalyticsCell[] }[] }[];
+}
+export interface AnalyticsOutput {
+  schema: 1;
+  engineVersion: string;
+  report: string;
+  title: string;
+  raidDuration: number;
+  participantCount: number;
+  views: AnalyticsView[];
+  warnings: string[];
+  visits: { index: number; label: string }[];
+  fights: { id: number; name: string; boss: number; kill?: boolean }[];
+}
+export interface AnalyticsJob {
+  schema: 1;
+  guildId: string;
+  id: string;
+  status: 'QUEUED' | 'RUNNING' | 'WAITING' | 'DONE' | 'FAILED';
+  input: AnalyticsInput;
+  progress: { phase: string; label: string; done: number; total: number };
+  retryAt: number;
+  error?: string;
+  output?: AnalyticsOutput;
+}
+export function reportReference(value: string) {
+  const text = value.trim();
+  if (/^[A-Za-z0-9]{16}$/.test(text)) return { code: text, fight: 'all' };
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    throw Error('Colle le lien du rapport Warcraft Logs Forever.');
+  }
+  if (
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    !(
+      /^(?:[a-z]{2}\.)?forever\.warcraftlogs\.com$/.test(url.hostname) ||
+      url.hostname === 'www.warcraftlogs.com'
+    )
+  )
+    throw Error('Utilise un lien Warcraft Logs Forever.');
+  const match = url.pathname.match(/^\/reports\/([A-Za-z0-9]{16})\/?$/);
+  if (!match) throw Error('Le lien du rapport est incomplet.');
+  const hint =
+    url.searchParams.get('fight') || new URLSearchParams(url.hash.slice(1)).get('fight') || 'all';
+  return {
+    code: match[1],
+    fight: hint === 'last' || /^[1-9][0-9]{0,4}$/.test(hint) ? hint : 'all',
+  };
+}
+export function validateAnalyticsJob(
+  value: unknown,
+  guild: string,
+  expected?: string,
+): AnalyticsJob {
+  const d = value as AnalyticsJob;
+  if (
+    !d ||
+    d.schema !== 1 ||
+    d.guildId !== guild ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(d.id) ||
+    (expected && d.id !== expected) ||
+    !['QUEUED', 'RUNNING', 'WAITING', 'DONE', 'FAILED'].includes(d.status) ||
+    !d.input ||
+    !d.progress ||
+    !Number.isFinite(d.retryAt) ||
+    typeof d.progress.label !== 'string'
+  )
+    throw Error('La réponse de l’analyse n’a pas pu être vérifiée.');
+  if (d.status === 'DONE') {
+    const o = d.output;
+    if (
+      !o ||
+      o.schema !== 1 ||
+      o.report !== d.input.report ||
+      typeof o.title !== 'string' ||
+      !Number.isFinite(o.raidDuration) ||
+      !Number.isInteger(o.participantCount) ||
+      !Array.isArray(o.views) ||
+      o.views.length !== 9 ||
+      !Array.isArray(o.warnings) ||
+      o.warnings.length > 128 ||
+      o.warnings.some((w) => typeof w !== 'string') ||
+      !Array.isArray(o.visits) ||
+      !Array.isArray(o.fights)
+    )
+      throw Error('Le résultat de l’analyse est incomplet.');
+    for (const v of o.views)
+      if (
+        !v ||
+        !Array.isArray(v.columns) ||
+        v.columns.length > 120 ||
+        !Array.isArray(v.sections) ||
+        v.sections.length > 16 ||
+        v.sections.some(
+          (s) =>
+            !Array.isArray(s.rows) ||
+            s.rows.length > 512 ||
+            s.rows.some(
+              (r) =>
+                typeof r.label !== 'string' ||
+                !Array.isArray(r.cells) ||
+                r.cells.length !== v.columns.length,
+            ),
+        )
+      )
+        throw Error('Les tableaux de l’analyse sont invalides.');
+  }
+  return d;
+}

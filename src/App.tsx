@@ -3,6 +3,7 @@ import { planner as p } from './planner.ts';
 import { DEFAULT_PUBLICATION_MESSAGE, PUBLICATION_MESSAGE_LIMIT } from './publication-message.ts';
 import { CalendarEvent } from './CalendarEvent.tsx';
 import { Archives } from './Archives.tsx';
+import { LogsAnalytics } from './LogsAnalytics.tsx';
 import { initialTouchMode, useTouchPlayer } from './touch.ts';
 import { Modal } from './Modal.tsx';
 import { asset } from './config.ts';
@@ -274,6 +275,13 @@ export default function App() {
           >
             <Icon name="inbox" /> Archives
           </button>
+          <button
+            disabled={!p.can('events.read')}
+            className={section === 'logs' ? 'active' : ''}
+            onClick={() => setSection('logs')}
+          >
+            <Icon name="chart-bar-decreasing" /> Logs Analytics
+          </button>
         </nav>
         <div className="account-controls">
           <button
@@ -363,7 +371,9 @@ export default function App() {
           </button>
         </div>
       )}
-      {section === 'archives' ? (
+      {section === 'logs' ? (
+        <LogsAnalytics />
+      ) : section === 'archives' ? (
         <Archives act={act} />
       ) : tab === 'calendar' ? (
         <main className="calendar">
