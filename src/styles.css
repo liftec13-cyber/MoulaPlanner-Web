@@ -628,6 +628,41 @@ small {
 .player-slot:hover {
   background: #2b3340;
 }
+.player-slot,
+.reserve-player {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.player-slot img,
+.reserve-player img {
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+[data-drag-source='true'] {
+  opacity: 0.55;
+}
+[data-drop-active='true'] {
+  outline: 1px solid #ff1b50;
+  outline-offset: -1px;
+  background-color: #292330;
+}
+.player-drag-preview {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  z-index: 300;
+  pointer-events: none !important;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  margin: 0 !important;
+  padding: 3px 6px;
+  background: #202633 !important;
+  border: 1px solid #ff1b50;
+  box-shadow: 0 4px 14px #0008;
+  clip-path: none;
+}
 .spec-icon {
   width: 18px;
   height: 18px;

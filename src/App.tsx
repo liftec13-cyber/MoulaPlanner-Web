@@ -5,6 +5,7 @@ import { CalendarEvent } from './CalendarEvent.tsx';
 import { Archives } from './Archives.tsx';
 import { LogsAnalytics } from './LogsAnalytics.tsx';
 import { initialTouchMode, useTouchPlayer } from './touch.ts';
+import { usePlayerDrag, type PlayerDrag } from './player-drag.ts';
 import { Modal } from './Modal.tsx';
 import { asset } from './config.ts';
 import {
@@ -31,6 +32,7 @@ function SpecIcon({ player }: { player: Player }) {
   return (
     <img
       className="spec-icon"
+      draggable={false}
       src={asset(specFile(player.class, player.spec))}
       alt={player.spec || player.class || 'Unknown specialization'}
     />
@@ -95,6 +97,18 @@ export default function App() {
       p.emit();
     }
   };
+  const drag = usePlayerDrag({
+    enabled: !touchMode,
+    context: `${p.user?.id || ''}|${p.detail?.eventId || ''}|${format}|${section}|${tab}`,
+    canEdit: () => p.can('compositions.manage'),
+    onDrop: (id, target) => {
+      if (target.eventId !== p.detail?.eventId || target.format !== format) return;
+      act(() => {
+        p.move(id, target.format, target.compositionId, target.group, target.slot);
+        setPicked(null);
+      });
+    },
+  });
   useEffect(() => p.start(), []);
   useEffect(() => {
     p.setArchivesActive(section === 'archives' && p.phase === 'ready');
@@ -491,6 +505,7 @@ export default function App() {
                   <RaidCard
                     key={comp.id}
                     comp={comp}
+                    drag={drag}
                     touchMode={touchMode}
                     picked={picked}
                     setPicked={setPicked}
@@ -513,6 +528,7 @@ export default function App() {
                 )}
               </section>
               <Reserve
+                drag={drag}
                 touchMode={touchMode}
                 format={format}
                 openSpecs={openSpecs}
@@ -692,6 +708,7 @@ type OpenSpecs = (
   e: { clientX: number; clientY: number; preventDefault: () => void },
 ) => void;
 function RaidCard({
+  drag,
   touchMode,
   comp,
   picked,
@@ -699,6 +716,7 @@ function RaidCard({
   openSpecs,
   act,
 }: {
+  drag: PlayerDrag;
   touchMode: boolean;
   comp: Composition;
   picked: string | null;
@@ -722,15 +740,6 @@ function RaidCard({
     ['SHAMAN', 'windfury'],
     ['WARRIOR', 'shout'],
   ];
-  const onDrop = (e: React.DragEvent, group: number, slot: number) => {
-    e.preventDefault();
-    const id = e.dataTransfer.getData('application/x-moula-player');
-    if (id)
-      act(() => {
-        p.move(id, comp.format, comp.id, group, slot);
-        setPicked(null);
-      });
-  };
   return (
     <article className="raid-card" aria-label={comp.name}>
       <div className="raid-heading">
@@ -814,26 +823,38 @@ function RaidCard({
                     tabIndex={0}
                     aria-label={`${comp.name} group ${group} slot ${slot}${player ? ' ' + player.name : ''}`}
                     className={'player-slot ' + (picked === player?.id ? 'picked' : '')}
-                    draggable={
-                      !touchMode && !!player && p.can('compositions.manage') && movable(player)
-                    }
-                    onPointerDown={(e) => touch.start(e, player)}
-                    onPointerMove={touch.move}
-                    onPointerUp={touch.end}
-                    onPointerCancel={touch.cancel}
-                    onDragStart={(e) => {
-                      if (player) {
-                        e.dataTransfer.setData('application/x-moula-player', player.id);
-                        e.dataTransfer.effectAllowed = 'move';
-                      }
+                    draggable={false}
+                    data-player-drop="slot"
+                    data-drop-event={detail.eventId}
+                    data-drop-format={comp.format}
+                    data-drop-composition={comp.id}
+                    data-drop-group={group}
+                    data-drop-slot={slot}
+                    data-drag-event={detail.eventId}
+                    data-drag-format={comp.format}
+                    onPointerDown={(e) => {
+                      touch.start(e, player);
+                      drag.start(e, player);
                     }}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => onDrop(e, group, slot)}
+                    onPointerMove={(e) => {
+                      touch.move(e);
+                      drag.move(e);
+                    }}
+                    onPointerUp={(e) => {
+                      touch.end();
+                      drag.end(e);
+                    }}
+                    onPointerCancel={(e) => {
+                      touch.cancel();
+                      drag.cancel(e);
+                    }}
+                    onLostPointerCapture={drag.cancel}
+                    onDragStart={(e) => e.preventDefault()}
                     onContextMenu={(e) => {
                       if (player) openSpecs(player, e);
                     }}
-                    onClick={() => {
-                      if (touch.consume()) return;
+                    onClick={(e) => {
+                      if (drag.consumeClick(e) || touch.consume()) return;
                       if (touchMode && player?.id === picked) {
                         setPicked(null);
                         return;
@@ -984,6 +1005,7 @@ function CompositionActions({
   );
 }
 function Reserve({
+  drag,
   touchMode,
   format,
   openSpecs,
@@ -991,6 +1013,7 @@ function Reserve({
   setPicked,
   act,
 }: {
+  drag: PlayerDrag;
   format: Format;
   openSpecs: OpenSpecs;
   picked: string | null;
@@ -1015,12 +1038,9 @@ function Reserve({
   return (
     <aside
       className="reserve"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => {
-        e.preventDefault();
-        const id = e.dataTransfer.getData('application/x-moula-player');
-        if (id) act(() => p.move(id, format, null));
-      }}
+      data-player-drop="reserve"
+      data-drop-event={p.detail!.eventId}
+      data-drop-format={format}
     >
       <h3>
         RESERVE <span>{reserve(p.detail!, format).length}</span>
@@ -1066,16 +1086,29 @@ function Reserve({
                 className={'reserve-player ' + (picked === player.id ? 'picked' : '')}
                 role="button"
                 tabIndex={0}
-                draggable={!touchMode && p.can('compositions.manage') && movable(player)}
-                onPointerDown={(e) => touch.start(e, player)}
-                onPointerMove={touch.move}
-                onPointerUp={touch.end}
-                onPointerCancel={touch.cancel}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData('application/x-moula-player', player.id);
+                draggable={false}
+                data-drag-event={p.detail!.eventId}
+                data-drag-format={format}
+                onPointerDown={(e) => {
+                  touch.start(e, player);
+                  drag.start(e, player);
                 }}
-                onClick={() => {
-                  if (touch.consume()) return;
+                onPointerMove={(e) => {
+                  touch.move(e);
+                  drag.move(e);
+                }}
+                onPointerUp={(e) => {
+                  touch.end();
+                  drag.end(e);
+                }}
+                onPointerCancel={(e) => {
+                  touch.cancel();
+                  drag.cancel(e);
+                }}
+                onLostPointerCapture={drag.cancel}
+                onDragStart={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  if (drag.consumeClick(e) || touch.consume()) return;
                   if (movable(player)) setPicked(picked === player.id ? null : player.id);
                 }}
                 onContextMenu={(e) => openSpecs(player, e)}
