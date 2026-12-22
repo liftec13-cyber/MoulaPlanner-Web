@@ -20,6 +20,18 @@ export interface AnalyticsView {
   columns: AnalyticsColumn[];
   sections: { id: string; title: string; rows: { label: string; cells: AnalyticsCell[] }[] }[];
 }
+export interface GearCombat {
+  id: number;
+  bossId: number;
+  name: string;
+  kind: 'boss';
+  attempt: number;
+  startsAt: number | null;
+}
+export function gearCombatLabel(combat: GearCombat) {
+  return `${combat.name} · Essai ${combat.attempt}`;
+}
+
 export interface GearIssue {
   kind: 'missing' | 'bad' | 'undead' | 'good';
   itemId: number;
@@ -29,16 +41,34 @@ export interface GearIssue {
   enchantName: string;
   reason: string;
   boss?: string;
+  combatIds?: number[];
+}
+export function gearIssueCombatSummary(issue: GearIssue, combats: GearCombat[] = []) {
+  const wanted = new Set(issue.combatIds || []);
+  const found = combats.filter((c) => wanted.has(c.id));
+  const bosses = new Set(found.map((c) => c.bossId));
+  const details = found.map(gearCombatLabel).join('\n');
+  if (bosses.size > 1) return { text: `${bosses.size} boss`, details };
+  if (found.length > 1) return { text: `${found[0].name} · ${found.length} essais`, details };
+  if (found.length === 1) return { text: gearCombatLabel(found[0]), details };
+  return {
+    text: issue.boss ? `${issue.boss} · Ancien relevé` : 'Combat non renseigné · Ancienne analyse',
+    details: '',
+  };
 }
 export interface GearIssuesOutput {
   schema: 1;
   rulesVersion: string;
   configVersion: string;
+  provenance?: 'combat-summary';
+  scope?: 'bosses';
+  combats?: GearCombat[];
   players: {
     id: number;
     name: string;
     class: string;
     available: boolean;
+    checkedCombatIds?: number[];
     issues: GearIssue[];
     good: GearIssue[];
   }[];
@@ -134,6 +164,35 @@ export function validateAnalyticsJob(
       throw Error('Le résultat de l’analyse est incomplet.');
     if (o.gearIssues) {
       const g = o.gearIssues;
+      const combatIds = new Set((Array.isArray(g.combats) ? g.combats : []).map((c) => c?.id));
+      const validIds = (ids: unknown) =>
+        Array.isArray(ids) &&
+        ids.length <= 4000 &&
+        new Set(ids).size === ids.length &&
+        ids.every((id) => Number.isInteger(id) && combatIds.has(id));
+      if (
+        (g.provenance !== undefined && g.provenance !== 'combat-summary') ||
+        (g.provenance === 'combat-summary' && !Array.isArray(g.combats)) ||
+        (g.combats !== undefined &&
+          (!Array.isArray(g.combats) ||
+            g.combats.length > 4000 ||
+            combatIds.size !== g.combats.length ||
+            g.combats.some(
+              (c) =>
+                !c ||
+                !Number.isInteger(c.id) ||
+                c.id < 1 ||
+                !Number.isInteger(c.bossId) ||
+                c.bossId < 1 ||
+                typeof c.name !== 'string' ||
+                c.name.length > 400 ||
+                c.kind !== 'boss' ||
+                !Number.isInteger(c.attempt) ||
+                c.attempt < 1 ||
+                (c.startsAt !== null && (!Number.isFinite(c.startsAt) || c.startsAt <= 0)),
+            )))
+      )
+        throw Error('Les combats du contrôle des équipements sont invalides.');
       if (
         g.schema !== 1 ||
         typeof g.rulesVersion !== 'string' ||
@@ -147,6 +206,7 @@ export function validateAnalyticsJob(
             p.name.length > 400 ||
             typeof p.class !== 'string' ||
             typeof p.available !== 'boolean' ||
+            (p.checkedCombatIds !== undefined && !validIds(p.checkedCombatIds)) ||
             ![p.issues, p.good].every(
               (items) =>
                 Array.isArray(items) &&
@@ -160,7 +220,10 @@ export function validateAnalyticsJob(
                     typeof i.reason === 'string' &&
                     typeof i.enchantName === 'string' &&
                     (i.enchant === null || typeof i.enchant === 'string') &&
-                    (i.boss === undefined || typeof i.boss === 'string'),
+                    (i.boss === undefined || typeof i.boss === 'string') &&
+                    (i.combatIds === undefined
+                      ? g.provenance !== 'combat-summary'
+                      : validIds(i.combatIds) && i.combatIds.length > 0),
                 ),
             ),
         )

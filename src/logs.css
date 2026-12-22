@@ -1136,3 +1136,14 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.logs-gear-issue .logs-gear-combats {
+  color: #b7cde5;
+  border-top: 1px solid #ffffff20;
+  padding-top: 4px;
+  margin-top: 5px;
+}
+.logs-gear-combats span {
+  display: block;
+  overflow-wrap: anywhere;
+}

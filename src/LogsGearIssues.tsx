@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { asset } from './config.ts';
 import { CLASS_COLORS } from './domain.ts';
-import type { GearIssuesOutput } from './logs-domain.ts';
+import { gearIssueCombatSummary, type GearIssuesOutput } from './logs-domain.ts';
 const slots: Record<number, string> = {
   0: 'Head',
   1: 'Neck',
@@ -34,6 +34,13 @@ export const LogsGearIssues = memo(function LogsGearIssues({
           Ce résultat a été calculé avant l’ajout du contrôle d’équipement. Relance l’analyse avec
           le bouton Analyser.
         </p>
+      </div>
+    );
+  if (gear.provenance === 'combat-summary' && !gear.combats?.length)
+    return (
+      <div className="logs-empty">
+        Gear Issues contrôle uniquement les combats de boss. Aucun boss n’est présent dans le
+        périmètre de cette analyse.
       </div>
     );
   const all = gear.players,
@@ -72,7 +79,7 @@ export const LogsGearIssues = memo(function LogsGearIssues({
         <span>
           {all.reduce((n, p) => n + p.issues.length, 0)} problème
           {all.reduce((n, p) => n + p.issues.length, 0) > 1 ? 's' : ''} · {all.length} joueurs
-          contrôlés{unknown ? ` · équipement indisponible pour ${unknown}` : ''}
+          contrôlés · Boss uniquement{unknown ? ` · équipement indisponible pour ${unknown}` : ''}
         </span>
       </div>
       <div className="logs-gear-list">
@@ -96,14 +103,16 @@ export const LogsGearIssues = memo(function LogsGearIssues({
                 <div
                   className={'logs-gear-issue logs-gear-' + issue.kind}
                   key={i}
-                  title={`Item ${issue.itemId} · ${slots[issue.slot] || 'Slot ' + issue.slot}${issue.enchant ? '\nEnchant ' + issue.enchant + (issue.enchantName ? ' : ' + issue.enchantName : '') : ''}`}
+                  title={`Item ${issue.itemId} · ${slots[issue.slot] || 'Slot ' + issue.slot}${issue.enchant ? '\nEnchant ' + issue.enchant + (issue.enchantName ? ' : ' + issue.enchantName : '') : ''}${gearIssueCombatSummary(issue, gear.combats).details ? '\n' + gearIssueCombatSummary(issue, gear.combats).details : ''}`}
                 >
                   <span aria-hidden="true">{symbols[issue.kind]}</span>
                   <div>
                     <strong>{issue.item}</strong>
                     <small>
                       {slots[issue.slot] || 'Slot ' + issue.slot} · {issue.reason}
-                      {issue.boss ? ' · ' + issue.boss : ''}
+                    </small>
+                    <small className="logs-gear-combats">
+                      <span>⚔ {gearIssueCombatSummary(issue, gear.combats).text}</span>
                     </small>
                   </div>
                 </div>
@@ -131,7 +140,8 @@ export const LogsGearIssues = memo(function LogsGearIssues({
         <span>☠ Bonus contre les morts-vivants sur Faerlina / Maexxna</span>
         <span>✓ Enchantement absent de la liste des insuffisants</span>
         <span>
-          Règles CLA 0.9.4 · configuration {gear.configVersion} · même périmètre que l’analyse
+          Règles CLA 0.9.4 · configuration {gear.configVersion} · combats de boss sélectionnés
+          uniquement
         </span>
       </div>
     </section>

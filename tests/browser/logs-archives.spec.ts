@@ -63,7 +63,7 @@ const entry = {
 };
 async function backend(
   page: Page,
-  opts: { preSaved?: boolean; failOnce?: boolean; wrongScope?: boolean } = {},
+  opts: { preSaved?: boolean; failOnce?: boolean; wrongScope?: boolean; gear?: unknown } = {},
 ) {
   const calls: any[] = [];
   let saved = opts.preSaved === true,
@@ -107,7 +107,11 @@ async function backend(
           schema: 1,
           guildId,
           eventId: opts.wrongScope ? ARCHIVE2 : b.eventId,
-          entry: { ...entry, eventId: b.eventId, output },
+          entry: {
+            ...entry,
+            eventId: b.eventId,
+            output: { ...output, ...(opts.gear ? { gearIssues: opts.gear } : {}) },
+          },
         },
       });
     return r.fulfill({ json: job });
@@ -241,4 +245,109 @@ test('a previously saved archive receives the same percentage appreciation witho
     .filter({ has: page.getByRole('button', { name: 'temporary enchant uptime', exact: true }) });
   await expect(row.getByRole('cell').first().locator('.logs-percent-good')).toHaveText('92%');
   expect(calls.every((c) => ['ARCHIVE_LIST', 'ARCHIVE_GET'].includes(c.action))).toBe(true);
+});
+
+const bossGear = {
+  schema: 1,
+  rulesVersion: 'test-combats',
+  configVersion: 'test',
+  provenance: 'combat-summary',
+  scope: 'bosses',
+  combats: [
+    { id: 1, bossId: 100, kind: 'boss', name: 'Synthetic Boss One', attempt: 1, startsAt: null },
+    { id: 2, bossId: 100, kind: 'boss', name: 'Synthetic Boss One', attempt: 2, startsAt: null },
+    { id: 3, bossId: 200, kind: 'boss', name: 'Synthetic Boss Two', attempt: 1, startsAt: null },
+    { id: 4, bossId: 300, kind: 'boss', name: 'Synthetic Boss Three', attempt: 1, startsAt: null },
+  ],
+  players: [
+    {
+      id: 1,
+      name: 'Synthetic Warrior',
+      class: 'Warrior',
+      available: true,
+      checkedCombatIds: [1, 2, 3, 4],
+      good: [],
+      issues: [
+        {
+          kind: 'missing',
+          itemId: 12345,
+          slot: 0,
+          item: 'Single Boss Head',
+          enchant: null,
+          enchantName: '',
+          reason: 'Enchantement manquant',
+          combatIds: [1],
+        },
+        {
+          kind: 'missing',
+          itemId: 12346,
+          slot: 4,
+          item: 'Multiple Boss Chest',
+          enchant: null,
+          enchantName: '',
+          reason: 'Enchantement manquant',
+          combatIds: [1, 2, 3, 4],
+        },
+        {
+          kind: 'missing',
+          itemId: 12347,
+          slot: 8,
+          item: 'Repeated Boss Wrist',
+          enchant: null,
+          enchantName: '',
+          reason: 'Enchantement manquant',
+          combatIds: [1, 2],
+        },
+      ],
+    },
+  ],
+};
+test('archive gear cards show one boss, a distinct boss count, and every fight in the hover detail', async ({
+  page,
+}) => {
+  await setup(page);
+  const calls = await backend(page, { preSaved: true, gear: bossGear });
+  await archive(page);
+  await page.getByRole('tab', { name: /^Gear Issues/ }).click();
+  const cards = page.locator('.logs-gear-issue');
+  await expect(
+    cards.filter({ hasText: 'Single Boss Head' }).locator('.logs-gear-combats'),
+  ).toHaveText('⚔ Synthetic Boss One · Essai 1');
+  const multi = cards.filter({ hasText: 'Multiple Boss Chest' });
+  await expect(multi.locator('.logs-gear-combats')).toHaveText('⚔ 3 boss');
+  await expect(multi).toHaveAttribute(
+    'title',
+    /Synthetic Boss One · Essai 2[\s\S]*Synthetic Boss Three · Essai 1/,
+  );
+  await expect(
+    cards.filter({ hasText: 'Repeated Boss Wrist' }).locator('.logs-gear-combats'),
+  ).toHaveText('⚔ Synthetic Boss One · 2 essais');
+  expect(calls.every((c) => ['ARCHIVE_LIST', 'ARCHIVE_GET'].includes(c.action))).toBe(true);
+  await page.screenshot({ path: '../Build/GearCombatProvenance/gear-bosses.png', fullPage: true });
+});
+test('boss-only gear provenance remains readable on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await backend(page, { preSaved: true, gear: bossGear });
+  await archive(page);
+  await page.getByRole('tab', { name: /^Gear Issues/ }).click();
+  await expect(page.locator('.logs-gear-combats').filter({ hasText: '3 boss' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({
+    path: '../Build/GearCombatProvenance/gear-bosses-mobile.png',
+    fullPage: true,
+  });
+});
+
+test('trash-only analysis has no boss gear verdict and does not invent a clean result', async ({
+  page,
+}) => {
+  await setup(page);
+  await backend(page, { preSaved: true, gear: { ...bossGear, combats: [], players: [] } });
+  await archive(page);
+  await page.getByRole('tab', { name: /^Gear Issues/ }).click();
+  await expect(
+    page.getByText('Gear Issues contrôle uniquement les combats de boss.', { exact: false }),
+  ).toBeVisible();
+  await expect(page.locator('.logs-gear-issue')).toHaveCount(0);
 });
