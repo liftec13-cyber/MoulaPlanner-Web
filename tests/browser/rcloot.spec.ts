@@ -18,3 +18,12 @@ test('read-only authority cannot import and a mismatched reply never enables the
 test('archive loot and import stay within a smartphone viewport',async({page})=>{await page.setViewportSize({width:390,height:844});const s=await start(page);await begin(page,s.compositions[0].id);await expect(page.getByRole('dialog')).toContainText('DISENCHANT');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);await page.screenshot({path:'../Build/RCLootArchive125-Web055/web-import-mobile.png',fullPage:true});});
 
 test('a reply for another request is rejected without enabling import',async({page})=>{await start(page,{badNonce:true});await expect(page.locator('.rc-loot')).toContainText('ne correspond pas');await expect(page.getByRole('button',{name:'Importer RCLootCouncil'})).toBeDisabled();});
+
+test('item metadata and item images are permitted by the actual page CSP',async({page})=>{
+ const s=await start(page);let metadataRequests=0,imageRequests=0;
+ await page.route('https://nether.wowhead.com/**',r=>{metadataRequests++;return r.fulfill({status:200,json:{icon:'inv_misc_questionmark',name:'Fixture item'}});});
+ await page.route('https://wow.zamimg.com/**',r=>{imageRequests++;return r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=','base64')});});
+ await begin(page,s.compositions[0].id);
+ await expect.poll(()=>metadataRequests).toBeGreaterThan(0);
+ await expect.poll(()=>imageRequests).toBeGreaterThan(0);
+});
