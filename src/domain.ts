@@ -122,9 +122,11 @@ export function normalizePlayer(r: Json, names: Map<string, string>): Player {
   const rule = specRule(cls, rawSpecs[0]?.raw || null);
   const role = rule?.role || r.role_code || 'UNKNOWN';
   const change = r.comps_spec_change;
+  const originalClass =
+    change && CLASSES.includes(change.originalClassCode) ? change.originalClassCode : cls;
   const original = change
     ? change.schema === 1 && change.classCode === cls
-      ? specRule(cls, change.originalSpec)?.name || null
+      ? specRule(originalClass, change.originalSpec)?.name || null
       : null
     : rawSpecs.length === 1
       ? rule?.name || null
@@ -136,6 +138,7 @@ export function normalizePlayer(r: Json, names: Map<string, string>): Player {
     class: cls,
     spec: rule?.name || null,
     originalSpec: original,
+    originalClass,
     characterId: null,
     status: signup(r.status),
     revision: String(r.revision),
@@ -360,10 +363,21 @@ export function parisToUtc(date: string, time: string) {
 export function trace(c: Composition, players: Player[]) {
   return [...new Set(c.slots.map((s) => s.registrationId))].flatMap((id) => {
     const p = players.find((p) => p.id === id);
-    const before = p && specRule(p.class, p.originalSpec),
+    const before = p && specRule(p.originalClass ?? p.class, p.originalSpec),
       after = p && specRule(p.class, p.spec);
-    return p && before && after && before.name !== after.name
-      ? [{ player: p, before: before.name, after: after.name }]
+    return p &&
+      before &&
+      after &&
+      ((p.originalClass ?? p.class) !== p.class || before.name !== after.name)
+      ? [
+          {
+            player: p,
+            before: before.name,
+            after: after.name,
+            beforeClass: p.originalClass ?? p.class,
+            afterClass: p.class,
+          },
+        ]
       : [];
   });
 }

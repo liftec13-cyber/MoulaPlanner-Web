@@ -664,10 +664,14 @@ export async function setup(
           const r = model.regs.find((r) => r.id === i.registrationId)!;
           r.comps_spec_change = {
             schema: 1,
-            classCode: r.class_code,
+            classCode: i.classCode,
+            originalClassCode: (r.comps_spec_change as any)?.originalClassCode || r.class_code,
+            currentClassCode: i.classCode,
             originalSpec: r.comps_spec_change ? r.comps_spec_change.originalSpec : r.specs[0].raw,
             currentSpec: i.specName,
           } as any;
+          r.class_code = i.classCode;
+          r.class_raw = i.classCode;
           r.specs = [{ raw: i.specName }];
         }
       }

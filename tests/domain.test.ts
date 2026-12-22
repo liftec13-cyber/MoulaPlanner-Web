@@ -179,3 +179,48 @@ test('removal uses the native strict DELETE contract and confirmed revision', as
   await assert.rejects(deleteCompCommand({ ...comps[0], revision: '0' }, detail));
   await assert.rejects(deleteCompCommand({ ...comps[0], eventId: 'foreign' }, detail));
 });
+
+test('cross-class intent changes destination but keeps basis bound to current class/spec', async () => {
+  const p = players[0];
+  const command = await specCommand(p, 'Subtlety', EVENT, profile, 'ROGUE');
+  const original = await specCommand(p, 'Fury', EVENT, profile);
+  assert.equal(command.intent.basis, original.intent.basis);
+  assert.equal(command.intent.classCode, 'ROGUE');
+  assert.equal(command.intent.specName, 'Subtlety');
+  assert.equal(command.intent.registrationId, p.id);
+  assert.equal(command.intent.expectedRevision, p.revision);
+  assert.equal(command.intent.targetStatus, p.status);
+  assert.equal(p.class, 'WARRIOR');
+  await assert.rejects(specCommand(p, 'Holy', EVENT, profile, 'ROGUE'));
+});
+
+test('cross-class trace uses separate original and current icons even for a shared spec name', () => {
+  const raw = {
+    ...registrations[0],
+    class_code: 'PALADIN',
+    specs: [{ raw: 'Holy' }],
+    comps_spec_change: {
+      schema: 1,
+      classCode: 'PALADIN',
+      originalClassCode: 'PRIEST',
+      originalSpec: 'Holy',
+      currentSpec: 'Holy',
+    },
+  };
+  const p = normalizePlayer(raw, names),
+    t = trace(comps[0], [p, p]);
+  assert.equal(p.originalClass, 'PRIEST');
+  assert.equal(p.originalSpec, 'Holy');
+  assert.equal(t.length, 1);
+  assert.equal(t[0].beforeClass, 'PRIEST');
+  assert.equal(t[0].afterClass, 'PALADIN');
+  const restored = normalizePlayer(
+    {
+      ...raw,
+      class_code: 'PRIEST',
+      comps_spec_change: { ...raw.comps_spec_change, classCode: 'PRIEST' },
+    },
+    names,
+  );
+  assert.equal(trace(comps[0], [restored]).length, 0);
+});

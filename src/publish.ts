@@ -28,9 +28,7 @@ export async function renderPng(s: Snapshot) {
   await document.fonts.ready;
   await Promise.all(s.players.map((p) => load(specFile(p.class, p.spec))));
   await Promise.all(
-    s.comps.flatMap((c) =>
-      trace(c, s.players).map((t) => load(specFile(t.player.class, t.before))),
-    ),
+    s.comps.flatMap((c) => trace(c, s.players).map((t) => load(specFile(t.beforeClass, t.before)))),
   );
   const width = 1000,
     pad = 14,
@@ -181,9 +179,9 @@ export async function renderPng(s: Snapshot) {
         }
         text(t.player.name, tx, ty, CLASS_COLORS[t.player.class || ''], 13, false, 150);
         tx += nameWidth + 7;
-        ctx.drawImage(images.get(specFile(t.player.class, t.before))!, tx, ty - 9, 18, 18);
+        ctx.drawImage(images.get(specFile(t.beforeClass, t.before))!, tx, ty - 9, 18, 18);
         text('→', tx + 22, ty, '#b4bbc6', 15);
-        ctx.drawImage(images.get(specFile(t.player.class, t.after))!, tx + 40, ty - 9, 18, 18);
+        ctx.drawImage(images.get(specFile(t.afterClass, t.after))!, tx + 40, ty - 9, 18, 18);
         tx += 70;
       }
     }

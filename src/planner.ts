@@ -1012,13 +1012,26 @@ export class Planner {
     this.staffRead = { epoch, promise };
     return promise;
   }
-  async changeSpec(player: Player, spec: string) {
-    if (spec === player.spec) return;
+  async changeSpec(player: Player, spec: string, targetClass = player.class) {
+    if (targetClass === player.class && spec === player.spec) return;
+    if (!specRule(targetClass, spec)) throw Error('Invalid class or specialization');
     if (!this.can('compositions.manage')) throw Error('Staff permission required');
     if (this.ops.some((o) => o.kind === 'spec' && o.body.intent.registrationId === player.id))
       throw Error('This player already has a change awaiting confirmation');
+    const eventId = this.selected,
+      epoch = this.epoch;
     const profile = await this.profile();
-    const body = await specCommand(player, spec, this.selected, profile);
+    const current = this.detail?.players.find((p) => p.id === player.id);
+    if (
+      this.selected !== eventId ||
+      this.epoch !== epoch ||
+      !current ||
+      current.revision !== player.revision ||
+      current.class !== player.class ||
+      current.spec !== player.spec
+    )
+      throw Error('The event or player changed. Reopen the menu.');
+    const body = await specCommand(player, spec, eventId, profile, targetClass);
     const op: Operation = {
       operationId: body.intent.operationId,
       path: 'moula-registration-staff',
@@ -1030,7 +1043,7 @@ export class Planner {
     };
     this.ops.push(op);
     this.persist();
-    const rule = specRule(player.class, spec)!;
+    const rule = specRule(targetClass, spec)!;
     if (this.detail)
       this.detail = {
         ...this.detail,
@@ -1039,6 +1052,8 @@ export class Planner {
             ? {
                 ...p,
                 originalSpec: p.originalSpec,
+                originalClass: p.originalClass ?? p.class,
+                class: targetClass,
                 spec,
                 role: rule.role,
                 category:

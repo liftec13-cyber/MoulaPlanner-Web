@@ -9,6 +9,7 @@ export interface Player {
   class: string | null;
   spec: string | null;
   originalSpec: string | null;
+  originalClass?: string | null;
   characterId: string | null;
   status: Signup;
   revision: string;

@@ -2482,3 +2482,32 @@ small {
     padding: 6px;
   }
 }
+
+/* Class branches share the existing specialization menu and transport. */
+.spec-menu:has(.spec-branches) {
+  width: 390px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+}
+.spec-branches {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.8fr) minmax(150px, 1fr);
+  gap: 5px;
+}
+.spec-class-list {
+  border-right: 1px solid #36404d;
+  padding-right: 5px;
+}
+.spec-class-list button {
+  min-height: 31px;
+}
+.spec-class-list .spec-branch-label {
+  margin-left: 0;
+}
+.spec-class-list button.active {
+  background: #303744;
+}
+.spec-branch-options button {
+  min-height: 36px;
+}

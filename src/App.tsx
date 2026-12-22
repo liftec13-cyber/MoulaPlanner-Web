@@ -5,6 +5,7 @@ import { CalendarEvent } from './CalendarEvent.tsx';
 import { Archives } from './Archives.tsx';
 import { LogsAnalytics } from './LogsAnalytics.tsx';
 import { initialTouchMode, useTouchPlayer } from './touch.ts';
+import { SpecBranches } from './SpecBranches.tsx';
 import { usePlayerDrag, type PlayerDrag } from './player-drag.ts';
 import { Modal } from './Modal.tsx';
 import { asset } from './config.ts';
@@ -18,7 +19,6 @@ import {
   parisParts,
   reserve,
   specFile,
-  specs,
   trace,
 } from './domain.ts';
 import { createDocument, modifyDocument, type EventForm } from './commands.ts';
@@ -51,9 +51,9 @@ function Trace({ comp }: { comp: Composition }) {
       {trace(comp, p.detail?.players || []).map((t) => (
         <span key={t.player.id}>
           <Name player={t.player} />
-          <img src={asset(specFile(t.player.class, t.before))} alt={t.before} />
+          <img src={asset(specFile(t.beforeClass, t.before))} alt={t.before} />
           <span className="trace-arrow">→</span>
-          <img src={asset(specFile(t.player.class, t.after))} alt={t.after} />
+          <img src={asset(specFile(t.afterClass, t.after))} alt={t.after} />
         </span>
       ))}
     </div>
@@ -149,8 +149,8 @@ export default function App() {
     if (p.can('compositions.manage'))
       setMenu({
         player,
-        x: Math.min(e.clientX, window.innerWidth - 220),
-        y: Math.min(e.clientY, window.innerHeight - 220),
+        x: Math.max(8, Math.min(e.clientX, window.innerWidth - 400)),
+        y: Math.max(8, Math.min(e.clientY, window.innerHeight - 440)),
       });
   };
   const toggleEvent = (event: RaidEvent) => {
@@ -568,24 +568,15 @@ export default function App() {
             <div className="menu-title">
               <Name player={menu.player} />
             </div>
-            {specs(menu.player.class).map((s) => (
-              <button
-                role="menuitemradio"
-                aria-checked={menu.player.spec === s.name}
-                key={s.name}
-                onClick={() =>
-                  act(async () => {
-                    setMenu(null);
-                    await p.changeSpec(menu.player, s.name);
-                  })
-                }
-              >
-                <img src={asset(specFile(menu.player.class, s.name))} alt="" />
-                {s.name}
-                <span>{menu.player.spec === s.name ? '✓' : ''}</span>
-              </button>
-            ))}
-            {!menu.player.class && <p>Class unavailable from the current registration.</p>}
+            <SpecBranches
+              player={menu.player}
+              choose={(cls, spec) =>
+                act(async () => {
+                  setMenu(null);
+                  await p.changeSpec(menu.player, spec, cls);
+                })
+              }
+            />
           </div>
         </>
       )}

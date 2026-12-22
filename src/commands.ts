@@ -59,9 +59,15 @@ export async function deleteCompCommand(c: Composition, d: EventDetail) {
     },
   };
 }
-export async function specCommand(p: Player, spec: string, eventId: string, profile: Json) {
+export async function specCommand(
+  p: Player,
+  spec: string,
+  eventId: string,
+  profile: Json,
+  targetClass = p.class,
+) {
   const prior = specRule(p.class, p.spec)?.name || '';
-  if (!specRule(p.class, spec)) throw Error('Invalid specialization');
+  if (!specRule(targetClass, spec)) throw Error('Invalid specialization');
   const intent = {
     contract: 'MPCOMPS_SPEC_OP_V1',
     kind: 'STATUS',
@@ -76,8 +82,8 @@ export async function specCommand(p: Player, spec: string, eventId: string, prof
     targetStatus: p.status === 'ABSENT' ? 'ABSENCE' : p.status,
     basis: await digest({ classCode: p.class, specName: prior }),
     clientRevision: revision(),
-    classCode: p.class,
-    className: p.class,
+    classCode: targetClass,
+    className: targetClass,
     specName: spec,
   };
   return { action: 'COMMAND', profile, intent, intentHash: await digest(intent) };
