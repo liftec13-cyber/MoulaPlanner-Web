@@ -49,6 +49,7 @@ export class Planner {
   archiveNotesActive = false;
   archivesLoading = false;
   archivesError = '';
+  archiveStaffError = '';
   archivesBusy = false;
   noteDrafts: Record<
     string,
@@ -155,6 +156,7 @@ export class Planner {
     this.archivesError = '';
     this.lifecycle = null;
     this.staffDocument = null;
+    this.archiveStaffError = '';
     this.staffStateAt = 0;
     this.staffRetryAt = 0;
     this.staffRead = null;
@@ -261,6 +263,7 @@ export class Planner {
     this.detail = null;
     this.lifecycle = null;
     this.staffDocument = null;
+    this.archiveStaffError = '';
     this.staffStateAt = 0;
     this.staffRetryAt = 0;
     this.staffRead = null;
@@ -1091,10 +1094,26 @@ export class Planner {
     this.emit();
     this.schedule();
   }
+  async refreshArchiveStaff(confirmedChange = false) {
+    const epoch = this.epoch;
+    try {
+      await this.staffContext(confirmedChange);
+      if (epoch === this.epoch) this.archiveStaffError = '';
+    } catch (e) {
+      if (epoch !== this.epoch) return;
+      // Only a known optional STATE cooldown belongs here. Archive reads,
+      // authentication failures and unknown/global limits retain their guards.
+      if (e instanceof ApiError && e.status === 429 && e.scope === 'staff:STATE')
+        this.archiveStaffError = this.message(e);
+      else throw e;
+    } finally {
+      if (epoch === this.epoch) this.emit();
+    }
+  }
   setArchivesActive(active: boolean) {
     this.archivesActive = active;
     if (!active) this.archiveNotesActive = false;
-    if (active) void this.refreshArchives(true);
+    if (active) void this.refreshArchives();
   }
   async refreshArchives(refreshStaff = false) {
     if (
@@ -1119,14 +1138,10 @@ export class Planner {
       const raids = await this.api.archives.read();
       if (epoch !== this.epoch) return;
       this.archives = raids;
-      if (
-        refreshStaff ||
-        this.archiveNotesActive ||
-        previous !== this.api.archives.lastHead ||
-        !this.staffDocument ||
-        Date.parse(this.staffDocument.expiresAt) <= Date.now() + 60000
-      )
-        await this.staffContext(!!previous && previous !== this.api.archives.lastHead);
+      // Frozen archives and linked logs have their own authenticated readers.
+      // Fetch live staff metadata only for an explicit action or an open note.
+      if (refreshStaff || this.archiveNotesActive)
+        await this.refreshArchiveStaff(!!previous && previous !== this.api.archives.lastHead);
       if (epoch === this.epoch) this.archivesError = '';
     } catch (e) {
       if (epoch === this.epoch) {

@@ -220,7 +220,7 @@ function StaffNote({ raid, act }: { raid: ArchivedRaid; act: Act }) {
   const [confirmed, setConfirmed] = useState('');
   useEffect(() => {
     p.archiveNotesActive = true;
-    act(() => p.staffContext().then(() => p.emit()));
+    act(() => p.refreshArchiveStaff());
     return () => {
       p.archiveNotesActive = false;
     };
@@ -236,8 +236,12 @@ function StaffNote({ raid, act }: { raid: ArchivedRaid; act: Act }) {
   }, [n?.revision, n?.archiveRevision, d?.text]);
   if (!n || !d)
     return (
-      <p className="subtle">
-        Waiting for current signed Staff Note permissions. Any saved draft is preserved.
+      <p className="subtle" role="status">
+        {p.archiveStaffError ||
+          'Waiting for current signed Staff Note permissions. Any saved draft is preserved.'}
+        {p.archiveStaffError
+          ? ' Archives and logs remain available. Your note draft is preserved.'
+          : ''}
       </p>
     );
   const pending = p.ops.some(
@@ -493,7 +497,7 @@ export function Archives({ act }: { act: Act }) {
                   x: Math.min(e.clientX, innerWidth - 190),
                   y: Math.min(e.clientY, innerHeight - 100),
                 });
-                act(() => p.staffContext().then(() => p.emit()));
+                act(() => p.refreshArchiveStaff());
               }}
             >
               <strong>{r.title}</strong>

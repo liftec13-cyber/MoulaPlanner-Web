@@ -124,7 +124,7 @@ export function AddAnalyticsToArchive({
     };
     const unsubscribe = p.subscribe(update);
     void p
-      .refreshArchives(true)
+      .refreshArchives()
       .catch((e) => {
         if (active) setError(message(e));
       })
@@ -165,7 +165,7 @@ export function AddAnalyticsToArchive({
       if (mounted.current && activeOwner.current === expectedOwner) {
         setError(message(e));
         if (e instanceof ApiError && e.code === 'ARCHIVE_CHANGED') {
-          await p.refreshArchives(true);
+          await p.refreshArchives();
           if (mounted.current && activeOwner.current === expectedOwner) setArchives(p.archives);
         }
       }

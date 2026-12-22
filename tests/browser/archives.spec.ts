@@ -293,9 +293,11 @@ test('staff STATE cooldown does not block composition edits and recovers automat
 }) => {
   const s = await setup(page, { limitStaffStateOnce: true });
   await open(page);
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
   await expect(
     page.getByText('Staff information refresh is paused.', { exact: false }),
   ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', { name: 'Event', exact: true }).click();
   await page.getByRole('button', { name: 'Comps', exact: true }).click();
   await page.locator('.reserve-player').filter({ hasText: 'Borin' }).click();
@@ -342,6 +344,7 @@ test('staff read cooldown survives reload without delaying sign-in or losing not
 }) => {
   const s = await setup(page, { limitStaffStateOnce: true });
   await open(page);
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
   await expect.poll(() => s.model.staffStateLimited).toBeTruthy();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Archives', exact: true })).toBeVisible();
@@ -361,10 +364,10 @@ test('staff read cooldown survives reload without delaying sign-in or losing not
 test('staff read network failures do not cause a retry on every timer tick', async ({ page }) => {
   const s = await setup(page, { staffUnavailable: true });
   await open(page);
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
   await expect(
     page.getByText('The server did not confirm the request.', { exact: false }),
   ).toBeVisible();
-  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
   await page.clock.install();
   await page.clock.fastForward(11000);
   expect(
@@ -378,4 +381,55 @@ test('staff read network failures do not cause a retry on every timer tick', asy
           .length,
     )
     .toBe(2);
+});
+
+test('ordinary archive tabs and linked logs never spend the optional staff STATE budget', async ({
+  page,
+}) => {
+  const s = await setup(page, { staffUnavailable: true });
+  await page.route('**/functions/v1/moula-logs-analytics', async (r) => {
+    const body = r.request().postDataJSON();
+    if (body.action !== 'ARCHIVE_LIST') throw Error('Unexpected analytics action');
+    await r.fulfill({
+      json: { schema: 1, guildId: '1549887981014360166', eventId: body.eventId, analyses: [] },
+    });
+  });
+  await open(page);
+  for (const name of ['Comps', 'Loot', 'Register', 'Logs Analytics']) {
+    await page.locator('.archive-content-tabs').getByRole('button', { name, exact: true }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  }
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(0);
+  await page.reload();
+  await open(page);
+  await expect(page.getByText('Frozen Arden', { exact: true })).toBeVisible();
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(0);
+});
+
+test('a paused staff note does not label valid frozen archives as failed and does not permit a write', async ({
+  page,
+}) => {
+  const s = await setup(page, { limitStaffStateOnce: true });
+  await open(page);
+  await page.getByRole('button', { name: 'Staff Note', exact: true }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Staff information refresh is paused.' }),
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Save Note', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await expect(page.getByText('Frozen Arden', { exact: true })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(s.calls.some((c) => c.body.action === 'COMMAND')).toBe(false);
+  expect(
+    s.calls.filter((c) => c.name === 'moula-registration-staff' && c.body.action === 'STATE'),
+  ).toHaveLength(1);
+  await page.screenshot({
+    path: '../Build/ArchiveStaffRead054/archives-during-staff-pause.png',
+    fullPage: true,
+  });
 });
