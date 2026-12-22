@@ -319,3 +319,5 @@ test('detail reads coherent resolutions and caches the registry only under the c
   await api.detail(EVENT);
   assert.equal(registryReads, 3);
 });
+
+test('known archive Loot contention has a short independent pause and leaves composition requests available',async()=>{const api=new Api('https://unit.invalid','public',async()=>'token',async(url)=>url.toString().includes('moula-archive-loot')?new Response('{"status":"LOOT_BUSY"}',{status:429}):Response.json({status:'OK'}));await assert.rejects(api.call('/functions/v1/moula-archive-loot',{}));assert.equal(api.pauseUntil,0);assert.ok(api.pauses.get('archive-loot')!<Date.now()+6000);await api.call('/functions/v1/other',{});});

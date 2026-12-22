@@ -45,7 +45,8 @@ test('archived Comps share reserve across A and B; Loot stays frozen', async ({ 
   await expect(format.locator('.archive-reserve')).toContainText('Frozen Veyra');
   await page.screenshot({ path: 'test-results/archives-comps.png', fullPage: true });
   await page.getByRole('button', { name: 'Loot', exact: true }).click();
-  await expect(page.getByRole('cell', { name: 'Frozen Sword', exact: true })).toBeVisible();
+  await page.locator('.rc-raid').filter({ hasText: 'Historique conservé' }).locator('summary').click();
+  await expect(page.getByRole('link', { name: 'Frozen Sword', exact: true })).toBeVisible();
   await page.screenshot({ path: 'test-results/archives-loot.png', fullPage: true });
   expect(s.model.writes).toBe(0);
 });

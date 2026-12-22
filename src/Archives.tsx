@@ -1,3 +1,4 @@
+import { ArchiveLoot } from './ArchiveLoot.tsx';
 import { ArchivedLogsAnalytics } from './LogsArchives.tsx';
 import { useEffect, useState } from 'react';
 import { planner as p } from './planner.ts';
@@ -161,48 +162,6 @@ function Comps({ raid }: { raid: ArchivedRaid }) {
       })}
       {!formats.length && <p className="subtle">No composition available in this archive.</p>}
     </div>
-  );
-}
-function Loot({ raid }: { raid: ArchivedRaid }) {
-  if (!raid.loot.length)
-    return <p className="subtle">No loot attribution was recorded in this archive.</p>;
-  return (
-    <section className="archive-loot">
-      <div className="archive-loot-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Player</th>
-              <th>Raid / Group</th>
-              <th>Boss</th>
-            </tr>
-          </thead>
-          <tbody>
-            {raid.loot.map((l) => (
-              <tr key={l.id}>
-                <td
-                  style={{
-                    color:
-                      ['#949dac', '#ffffff', '#1eff00', '#0070dd', '#a335ee', '#ff8000'][
-                        l.quality
-                      ] || '#eef0f3',
-                  }}
-                  title={`Item ${l.itemId}${l.awardedAt ? ' · ' + date(l.awardedAt) : ''}`}
-                >
-                  {l.itemName || `Item ${l.itemId}`}
-                </td>
-                <td style={{ color: CLASS_COLORS[l.classCode] || '#b4bbc6' }}>
-                  {l.recipientName || 'Not recorded'}
-                </td>
-                <td>{[l.raidName, l.groupName].filter(Boolean).join(' · ') || 'Not recorded'}</td>
-                <td>{l.bossName || 'Not recorded'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
   );
 }
 function StaffNote({ raid, act }: { raid: ArchivedRaid; act: Act }) {
@@ -566,7 +525,7 @@ export function Archives({ act }: { act: Act }) {
               ) : mode === 'comps' ? (
                 <Comps key={raid.id} raid={raid} />
               ) : mode === 'loot' ? (
-                <Loot key={raid.id} raid={raid} />
+                <ArchiveLoot key={raid.id} raid={raid} />
               ) : mode === 'logs' ? (
                 <ArchivedLogsAnalytics key={raid.id} raid={raid} />
               ) : (

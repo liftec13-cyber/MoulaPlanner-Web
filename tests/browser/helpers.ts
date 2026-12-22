@@ -701,6 +701,16 @@ export async function setup(
         }),
       );
     }
+    if (name === 'moula-archive-loot') {
+      if(body.action !== 'READ') throw Error('Unexpected loot mutation in generic archive test');
+      const archive = model.archives.find(r => r.eventId === body.eventId);
+      if(!archive) return ok({status:'ARCHIVE_NOT_FOUND'},404);
+      const issuedAt=new Date().toISOString().slice(0,19)+'Z',expiresAt=new Date(Date.now()+180000).toISOString().slice(0,19)+'Z';
+      const d={contract:'MPARCHIVE_RCLOOT_V1',project:PROJECT,guildId:GUILD,recipientUserId:OWNER,eventId:body.eventId,requestId:body.requestId,action:'READ',canImport:!opts.noteWriteDenied,issuedAt,expiresAt,archiveRevision:String(archive.events[0].archive.revision),revision:archive.events[0].archive.revision+':0',unchanged:false,compositions:archive.officialCompositions.map((c:any)=>({id:c.compositionId,name:c.name,format:c.format})),batches:[]};
+      const json=canonical(d),payload=['MPARCHIVELOOT1',PROJECT,GUILD,OWNER,body.eventId,body.requestId,issuedAt,expiresAt,createHash('sha256').update(json).digest('hex')].join('\n');
+      const signature=sign('RSA-SHA256',Buffer.from(payload),readFileSync(resolve('../Build/WebappE2E/private-test.pem'))).toString('hex');
+      return ok({json,proof:{schema:1,kid:'web-e2e-only',payload,signature}});
+    }
     if (name === 'moula-comps-publish')
       return ok({
         status: 'ACK',
