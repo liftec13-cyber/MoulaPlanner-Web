@@ -438,6 +438,7 @@ export class Planner {
     this.drafts[id].compositions = compositions;
     this.detail = { ...this.detail, compositions };
     this.readTicket++;
+    this.loading = false;
     this.persist();
     this.emit();
     this.schedule(350);
