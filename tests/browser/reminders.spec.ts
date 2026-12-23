@@ -80,7 +80,7 @@ test('private reminder pause does not disable normal reserve or a player move', 
   const s = await open(page, 'pause');
   await page.getByLabel('Rappeler Kzey Jones').check();
   await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('Rappels en pause');
+  await expect(page.getByRole('status')).toContainText('en pause');
   await page.getByRole('button', { name: 'Role', exact: true }).click();
   await expect(page.locator('.reserve-player').first()).toBeVisible();
   await page.locator('.reserve-player').filter({ hasText: 'Borin' }).click();
@@ -127,4 +127,89 @@ test('phone selects and sends a reminder by taps without horizontal overflow', a
   } finally {
     await context.close();
   }
+});
+
+test('Refresh immediately requests a fresh list and preserves eligible selections', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  let forced = false;
+  await page.route('**/functions/v1/moula-reminders', async (route) => {
+    const b = route.request().postDataJSON();
+    expect(b.action).toBe('LIST');
+    forced = b.refresh === true;
+    await route.fulfill({
+      json: {
+        schema: 1,
+        actorId: OWNER,
+        eventId: b.eventId,
+        event: {
+          id: b.eventId,
+          title: 'Hyjal',
+          startsAt: '2026-12-24T19:40:00Z',
+          channelId: CHANNEL,
+          channelUrl: `https://discord.com/channels/1549887981014360166/${CHANNEL}`,
+        },
+        checkedAt: new Date().toISOString(),
+        canSend: true,
+        message: 'Reminder',
+        members: [members[0], { id: '123456789012345699', name: 'New Member' }],
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByLabel('Rappeler New Member')).toBeVisible();
+  expect(forced).toBeTruthy();
+  await expect(page.getByLabel('Rappeler Kzey Jones')).toBeChecked();
+  await expect(page.getByLabel('Rappeler Drabe')).toHaveCount(0);
+  await page.screenshot({ path: '../Build/RemindersRefresh127-Web057/web-refresh.png' });
+});
+test('real Retry-After countdown retains rows and automatically reloads after expiry', async ({
+  page,
+}) => {
+  await open(page);
+  await page.clock.install();
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  let reads = 0;
+  await page.route('**/functions/v1/moula-reminders', async (route) => {
+    const b = route.request().postDataJSON();
+    expect(b.action).toBe('LIST');
+    reads++;
+    if (reads === 1)
+      return route.fulfill({
+        status: 429,
+        headers: { 'retry-after': '2' },
+        json: { status: 'REMINDERS_PROVIDER_WAIT' },
+      });
+    await route.fulfill({
+      json: {
+        schema: 1,
+        actorId: OWNER,
+        eventId: b.eventId,
+        event: {
+          id: b.eventId,
+          title: 'Hyjal',
+          startsAt: '2026-12-24T19:40:00Z',
+          channelId: CHANNEL,
+          channelUrl: `https://discord.com/channels/1549887981014360166/${CHANNEL}`,
+        },
+        checkedAt: new Date().toISOString(),
+        canSend: true,
+        message: 'Reminder',
+        members,
+      },
+    });
+  });
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('en pause');
+  await expect(page.getByLabel('Rappeler Kzey Jones')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'SEND MP', exact: true })).toBeDisabled();
+  await page.clock.fastForward(1100);
+  await expect(page.getByRole('status')).toContainText('1 s');
+  await page.clock.fastForward(1100);
+  await expect.poll(() => reads).toBe(2);
+  await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
+  await expect(page.getByLabel('Rappeler Kzey Jones')).toBeChecked();
+  await expect(page.getByRole('button', { name: 'SEND MP', exact: true })).toBeEnabled();
 });

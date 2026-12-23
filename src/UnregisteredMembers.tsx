@@ -12,13 +12,19 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
   const owner = p.user?.id || '',
     stamp = useRef(0),
     working = useRef(false),
-    op = useRef(crypto.randomUUID());
+    op = useRef(crypto.randomUUID()),
+    readBusy = useRef(false),
+    nextRead = useRef(0),
+    reload = useRef<(force?: boolean) => Promise<void>>(async () => {});
   const [list, setList] = useState<ReminderList | null>(null),
     [checked, setChecked] = useState(new Set<string>()),
     [receipts, setReceipts] = useState<Record<string, ReminderReceipt>>({}),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
-    [status, setStatus] = useState('');
+    [status, setStatus] = useState(''),
+    [fresh, setFresh] = useState(false),
+    [retryAt, setRetryAt] = useState(0),
+    [now, setNow] = useState(Date.now());
   useEffect(() => {
     const generation = ++stamp.current;
     op.current = crypto.randomUUID();
@@ -29,32 +35,58 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
     setBusy(false);
     setLoading(true);
     setStatus('');
-    const load = async () => {
-      if (working.current || document.hidden) return;
+    setFresh(false);
+    setRetryAt(0);
+    readBusy.current = false;
+    nextRead.current = 0;
+    const load = async (force = false) => {
+      if (working.current || readBusy.current || document.hidden) return;
+      readBusy.current = true;
+      nextRead.current = Date.now() + 30000;
+      setLoading(true);
+      setStatus('Vérification des inscriptions…');
       try {
-        const data = await readUnregistered(p.api, owner, eventId);
+        const data = await readUnregistered(p.api, owner, eventId, force);
         if (stamp.current !== generation) return;
         setList(data);
+        setFresh(true);
+        setRetryAt(0);
         setChecked(
           (old) => new Set([...old].filter((id) => data.members.some((m) => m.id === id))),
         );
         setStatus('');
       } catch (e) {
-        if (stamp.current === generation) setStatus(reminderError(e));
+        if (stamp.current === generation) {
+          setFresh(false);
+          setStatus(reminderError(e));
+          const at = (e as { retryAt?: number }).retryAt || 0;
+          setRetryAt(at);
+          if (at > Date.now()) nextRead.current = at;
+        }
       } finally {
-        if (stamp.current === generation) setLoading(false);
+        if (stamp.current === generation) {
+          readBusy.current = false;
+          setLoading(false);
+        }
       }
     };
+    reload.current = load;
     void load();
-    const timer = setInterval(() => void load(), 30000);
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      if (Date.now() >= nextRead.current) void load();
+    }, 1000);
     return () => {
       clearInterval(timer);
       stamp.current++;
       working.current = false;
+      readBusy.current = false;
+      reload.current = async () => {};
     };
   }, [owner, eventId]);
   const send = async () => {
-    if (working.current || !list?.canSend || !p.can('events.manage') || !checked.size) return;
+    if (working.current || !fresh || !list?.canSend || !p.can('events.manage') || !checked.size)
+      return;
     const generation = stamp.current,
       ids = [...checked];
     working.current = true;
@@ -76,7 +108,13 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
         setStatus(`${i + 1} / ${ids.length} traité(s)`);
       }
     } catch (e) {
-      if (stamp.current === generation) setStatus(reminderError(e));
+      if (stamp.current === generation) {
+        setFresh(false);
+        setStatus(reminderError(e));
+        const at = (e as { retryAt?: number }).retryAt || 0;
+        setRetryAt(at);
+        if (at > Date.now()) nextRead.current = at;
+      }
     } finally {
       if (stamp.current === generation) {
         working.current = false;
@@ -90,11 +128,20 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
   return (
     <section className="unregistered-members" aria-label="Non inscrits">
       <div className="unregistered-summary">
-        {list
-          ? `${list.members.length} non inscrit(s) · Officiers / Membres`
-          : loading
-            ? 'Vérification des inscriptions…'
-            : 'Non inscrits'}
+        <span>
+          {list
+            ? `${list.members.length} non inscrit(s) · Officiers / Membres`
+            : loading
+              ? 'Vérification des inscriptions…'
+              : 'Non inscrits'}
+        </span>
+        <button
+          className="reminders-refresh"
+          disabled={loading || busy || retryAt > now}
+          onClick={() => void reload.current(true)}
+        >
+          Refresh
+        </button>
       </div>
       <div className="unregistered-list">
         {members.map((m) => (
@@ -122,15 +169,23 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
           </label>
         ))}
       </div>
+      {!list && !loading && <p className="muted">Liste indisponible. Clique sur Refresh.</p>}
       {list && members.length === 0 && <p className="muted">Aucun membre sans réponse.</p>}
       <div className="reminders-footer">
         <p role="status">
-          {status || `${checked.size} sélectionné(s) · MP avec le GIF et le lien de l’événement`}
+          {retryAt > now
+            ? `Lecture en pause · nouvel essai dans ${Math.max(1, Math.ceil((retryAt - now) / 1000))} s.`
+            : status || `${checked.size} sélectionné(s) · MP avec le GIF et le lien de l’événement`}
         </p>
         <button
           className="accent"
           disabled={
-            loading || busy || !list?.canSend || !p.can('events.manage') || checked.size === 0
+            loading ||
+            busy ||
+            !fresh ||
+            !list?.canSend ||
+            !p.can('events.manage') ||
+            checked.size === 0
           }
           onClick={() => void send()}
         >

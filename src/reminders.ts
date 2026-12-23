@@ -42,6 +42,8 @@ export function reminderError(e: unknown) {
   const a = e as { status?: number; code?: string; retryAt?: number };
   if (a.status === 429)
     return `Rappels en pause${a.retryAt ? ' · réessaie dans ' + Math.max(1, Math.ceil((a.retryAt - Date.now()) / 1000)) + ' s' : ''}. Les compos restent disponibles.`;
+  if (a.code === 'REMINDERS_PROVIDER_BLOCKED')
+    return 'Lecture Raid-Helper indisponible. Réessaie avec Refresh.';
   if (a.status === 401) return 'Reconnecte-toi à Discord.';
   if (a.status === 403) return 'Droits insuffisants pour ces rappels.';
   if (a.code === 'REMINDERS_ROLES_UNAVAILABLE')
@@ -55,8 +57,13 @@ export async function readUnregistered(
   api: Api,
   owner: string,
   event: string,
+  refresh = false,
 ): Promise<ReminderList> {
-  const v = await api.edge('moula-reminders', { action: 'LIST', eventId: event }, true);
+  const v = await api.edge(
+    'moula-reminders',
+    { action: 'LIST', eventId: event, ...(refresh ? { refresh: true } : {}) },
+    true,
+  );
   if (
     v.schema !== 1 ||
     v.actorId !== owner ||

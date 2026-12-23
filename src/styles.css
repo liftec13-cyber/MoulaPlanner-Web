@@ -2800,3 +2800,16 @@ small {
   width: 20px;
   height: 20px;
 }
+
+.unregistered-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.reminders-refresh {
+  flex: none;
+  min-width: 70px;
+  font-size: 12px;
+  padding: 5px 9px;
+}
