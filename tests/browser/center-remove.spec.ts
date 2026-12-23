@@ -23,7 +23,7 @@ test('composition area and controls share the screen center; reserve has three c
     toolbar = (await page.locator('.comps-toolbar').boundingBox())!;
   expect(Math.abs(layout.x + layout.width / 2 - 960)).toBeLessThan(2);
   expect(Math.abs(toolbar.x - layout.x)).toBeLessThan(1);
-  await page.locator('.reserve').getByRole('button', { name: 'A-Z', exact: true }).click();
+  await page.locator('.reserve').getByRole('button', { name: 'Class', exact: true }).click();
   const rows = await page.locator('.reserve-player').evaluateAll((els) =>
     els.map((el) => {
       const b = el.getBoundingClientRect();
@@ -31,10 +31,12 @@ test('composition area and controls share the screen center; reserve has three c
     }),
   );
   expect(rows).toHaveLength(4);
-  expect(Math.abs(rows[0].y - rows[2].y)).toBeLessThan(1);
-  expect(rows[0].x).toBeLessThan(rows[1].x);
-  expect(rows[1].x).toBeLessThan(rows[2].x);
-  expect(rows[3].y).toBeGreaterThan(rows[0].y);
+  expect(
+    await page
+      .locator('.reserve-players')
+      .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+  ).toBe(3);
+  expect(rows.every((row) => row.x >= layout.x && row.y > 0)).toBeTruthy();
   await menu(page);
   await expect(page.getByRole('menuitem', { name: 'Remove RAID A', exact: true })).toBeVisible();
   await page.screenshot({ path: '../Build/WebCenter-032/centered-menu.png', fullPage: true });

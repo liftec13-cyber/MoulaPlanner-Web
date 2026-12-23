@@ -2702,3 +2702,101 @@ small {
     height: 17px;
   }
 }
+
+/* Explicit private reminders are independent of composition drag/drop and sync. */
+.reserve-sort button {
+  white-space: nowrap;
+}
+.unregistered-members {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 240px;
+}
+.unregistered-summary {
+  color: var(--text3, #8ca4bc);
+  font-size: 11px;
+}
+.unregistered-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px 10px;
+}
+.unregistered-member {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: wrap;
+  font-size: 12px;
+  cursor: pointer;
+}
+.unregistered-member input {
+  flex: none;
+  accent-color: #ed2450;
+  width: 15px;
+  height: 15px;
+}
+.unregistered-member > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: calc(100% - 23px);
+}
+.unregistered-member small {
+  font-size: 10px;
+  margin-left: 21px;
+}
+.delivery-sent {
+  color: #4cc38a;
+}
+.delivery-refused,
+.delivery-unknown {
+  color: #ffb65c;
+}
+.delivery-skipped {
+  color: #9ba9b9;
+}
+.reminders-footer {
+  margin-top: auto;
+  border-top: 1px solid #354050;
+  padding-top: 10px;
+}
+.reminders-footer p {
+  font-size: 11px;
+  line-height: 1.5;
+  min-height: 30px;
+  color: #a6bad2;
+}
+.reminders-footer button {
+  width: 100%;
+}
+@media (max-width: 900px) {
+  .unregistered-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .unregistered-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+.reserve-reminders {
+  display: flex;
+  flex-direction: column;
+}
+.reserve-reminders .unregistered-members {
+  flex: 1;
+}
+
+.touch-mode .unregistered-member {
+  min-height: 44px;
+  font-size: 14px;
+  align-content: center;
+}
+.touch-mode .unregistered-member input {
+  width: 20px;
+  height: 20px;
+}

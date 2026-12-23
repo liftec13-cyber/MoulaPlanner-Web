@@ -116,7 +116,7 @@ test('reserve rows span headings and keep each status beside its name', async ({
   await dense(page);
   await comps(page);
   const reserve = page.locator('.reserve');
-  for (const sort of ['Role', 'Class', 'A-Z']) {
+  for (const sort of ['Role', 'Class']) {
     await reserve.getByRole('button', { name: sort, exact: true }).click();
     const rows = await reserve.locator('.reserve-player').evaluateAll((els) =>
       els.map((el) => {

@@ -1,3 +1,4 @@
+import { UnregisteredMembers } from './UnregisteredMembers.tsx';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { planner as p } from './planner.ts';
 import { DEFAULT_PUBLICATION_MESSAGE, PUBLICATION_MESSAGE_LIMIT } from './publication-message.ts';
@@ -1028,13 +1029,19 @@ function Reserve({
   let group = '';
   return (
     <aside
-      className="reserve"
-      data-player-drop="reserve"
+      className={'reserve' + (sort === 'Non inscrits' ? ' reserve-reminders' : '')}
+      data-player-drop={sort === 'Non inscrits' ? undefined : 'reserve'}
       data-drop-event={p.detail!.eventId}
       data-drop-format={format}
     >
       <h3>
-        RESERVE <span>{reserve(p.detail!, format).length}</span>
+        {sort === 'Non inscrits' ? (
+          'NON INSCRITS'
+        ) : (
+          <>
+            RESERVE <span>{reserve(p.detail!, format).length}</span>
+          </>
+        )}
       </h3>
       <div className="reserve-search">
         <Icon name="search" />
@@ -1045,13 +1052,20 @@ function Reserve({
         />
       </div>
       <div className="reserve-sort">
-        {['Role', 'Class', 'A-Z'].map((s) => (
-          <button key={s} className={sort === s ? 'active' : ''} onClick={() => setSort(s)}>
+        {['Role', 'Class', 'Non inscrits'].map((s) => (
+          <button
+            key={s}
+            className={sort === s ? 'active' : ''}
+            onClick={() => {
+              setSort(s);
+              if (s === 'Non inscrits') setPicked(null);
+            }}
+          >
             {s}
           </button>
         ))}
       </div>
-      {picked && (
+      {picked && sort !== 'Non inscrits' && (
         <button
           className="return-reserve"
           onClick={() =>
@@ -1064,67 +1078,83 @@ function Reserve({
           Move selected player to reserve
         </button>
       )}
-      <div className="reserve-players">
-        {players.map((player) => {
-          const heading =
-            sort === 'Role' ? player.category : sort === 'Class' ? player.class || 'UNKNOWN' : '';
-          const show = heading !== group;
-          group = heading;
-          return (
-            <div key={player.id}>
-              {show && heading && <div className="reserve-category">{heading}</div>}
-              <div
-                className={'reserve-player ' + (picked === player.id ? 'picked' : '')}
-                role="button"
-                tabIndex={0}
-                draggable={false}
-                data-drag-event={p.detail!.eventId}
-                data-drag-format={format}
-                onPointerDown={(e) => {
-                  touch.start(e, player);
-                  drag.start(e, player);
-                }}
-                onPointerMove={(e) => {
-                  touch.move(e);
-                  drag.move(e);
-                }}
-                onPointerUp={(e) => {
-                  touch.end();
-                  drag.end(e);
-                }}
-                onPointerCancel={(e) => {
-                  touch.cancel();
-                  drag.cancel(e);
-                }}
-                onLostPointerCapture={drag.cancel}
-                onDragStart={(e) => e.preventDefault()}
-                onClick={(e) => {
-                  if (drag.consumeClick(e) || touch.consume()) return;
-                  if (movable(player)) setPicked(picked === player.id ? null : player.id);
-                }}
-                onContextMenu={(e) => openSpecs(player, e)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.click();
-                  if (e.shiftKey && e.key === 'F10') {
-                    const r = e.currentTarget.getBoundingClientRect();
-                    openSpecs(player, {
-                      clientX: r.left,
-                      clientY: r.bottom,
-                      preventDefault: () => e.preventDefault(),
-                    });
-                  }
-                }}
-              >
-                <SpecIcon player={player} />
-                <Name player={player} />
-                {player.status !== 'REGISTERED' && (
-                  <small style={{ color: STATUS_COLORS[player.status] }}>[{player.status}]</small>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {sort === 'Non inscrits' ? (
+        <UnregisteredMembers
+          key={p.detail!.eventId + ':' + p.user?.id}
+          eventId={p.detail!.eventId}
+          search={search}
+        />
+      ) : (
+        <>
+          <div className="reserve-players">
+            {players.map((player) => {
+              const heading =
+                sort === 'Role'
+                  ? player.category
+                  : sort === 'Class'
+                    ? player.class || 'UNKNOWN'
+                    : '';
+              const show = heading !== group;
+              group = heading;
+              return (
+                <div key={player.id}>
+                  {show && heading && <div className="reserve-category">{heading}</div>}
+                  <div
+                    className={'reserve-player ' + (picked === player.id ? 'picked' : '')}
+                    role="button"
+                    tabIndex={0}
+                    draggable={false}
+                    data-drag-event={p.detail!.eventId}
+                    data-drag-format={format}
+                    onPointerDown={(e) => {
+                      touch.start(e, player);
+                      drag.start(e, player);
+                    }}
+                    onPointerMove={(e) => {
+                      touch.move(e);
+                      drag.move(e);
+                    }}
+                    onPointerUp={(e) => {
+                      touch.end();
+                      drag.end(e);
+                    }}
+                    onPointerCancel={(e) => {
+                      touch.cancel();
+                      drag.cancel(e);
+                    }}
+                    onLostPointerCapture={drag.cancel}
+                    onDragStart={(e) => e.preventDefault()}
+                    onClick={(e) => {
+                      if (drag.consumeClick(e) || touch.consume()) return;
+                      if (movable(player)) setPicked(picked === player.id ? null : player.id);
+                    }}
+                    onContextMenu={(e) => openSpecs(player, e)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') e.currentTarget.click();
+                      if (e.shiftKey && e.key === 'F10') {
+                        const r = e.currentTarget.getBoundingClientRect();
+                        openSpecs(player, {
+                          clientX: r.left,
+                          clientY: r.bottom,
+                          preventDefault: () => e.preventDefault(),
+                        });
+                      }
+                    }}
+                  >
+                    <SpecIcon player={player} />
+                    <Name player={player} />
+                    {player.status !== 'REGISTERED' && (
+                      <small style={{ color: STATUS_COLORS[player.status] }}>
+                        [{player.status}]
+                      </small>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </aside>
   );
 }

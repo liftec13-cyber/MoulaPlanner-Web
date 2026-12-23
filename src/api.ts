@@ -48,14 +48,16 @@ export class Api {
   pauses = new Map<string, number>();
   onPause: (until: number, scope: string) => void = () => {};
   requestScope(path: string, body: Json) {
-    return path === '/functions/v1/moula-archive-loot'
-      ? 'archive-loot'
-      : path === '/functions/v1/moula-logs-analytics'
-        ? 'analytics'
-        : path === '/functions/v1/moula-registration-staff' &&
-            ['STATE', 'RECEIPTS', 'COMMAND'].includes(body.action)
-          ? 'staff:' + body.action
-          : 'global';
+    return path === '/functions/v1/moula-reminders'
+      ? 'reminders'
+      : path === '/functions/v1/moula-archive-loot'
+        ? 'archive-loot'
+        : path === '/functions/v1/moula-logs-analytics'
+          ? 'analytics'
+          : path === '/functions/v1/moula-registration-staff' &&
+              ['STATE', 'RECEIPTS', 'COMMAND'].includes(body.action)
+            ? 'staff:' + body.action
+            : 'global';
   }
   retryAt(path: string, body: Json) {
     return Math.max(this.pauseUntil, this.pauses.get(this.requestScope(path, body)) || 0);
@@ -129,13 +131,21 @@ export class Api {
         // gateway/platform limits continue to pause all requests.
         if (
           scope !== 'global' &&
-          ((scope === 'archive-loot' && code === 'LOOT_BUSY') ||
+          ((scope === 'reminders' &&
+            ['REMINDERS_BUSY', 'REMINDERS_DISCORD_WAIT', 'REMINDERS_PROVIDER_WAIT'].includes(
+              code,
+            )) ||
+            (scope === 'archive-loot' && code === 'LOOT_BUSY') ||
             (scope.startsWith('staff:') &&
               ['READ_RATE_LIMIT', 'STAFF_RATE_LIMIT', 'RECEIPTS_RATE_LIMIT'].includes(code)) ||
             (scope === 'analytics' && ['ANALYTICS_BUSY', 'ANALYTICS_RATE_LIMIT'].includes(code)))
         )
           pauseScope = scope;
-        const fallback = ['staff:RECEIPTS', 'analytics', 'archive-loot'].includes(pauseScope) ? 5 : 65;
+        const fallback = ['staff:RECEIPTS', 'analytics', 'archive-loot', 'reminders'].includes(
+          pauseScope,
+        )
+          ? 5
+          : 65;
         const h = response.headers.get('retry-after');
         const seconds =
           h && Number.isFinite(Number(h))
