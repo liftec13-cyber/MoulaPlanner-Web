@@ -1178,7 +1178,7 @@ function EventDialog({
       date: day,
       time: base ? `${parts.hour}:${parts.minute}` : '20:40',
       channel: channelName(day),
-      message: '@Officiers @Membres\n**GOOP GOOP**\nINSCRIVEZ-VOUS !\nCordialement',
+      message: '@Officiers @Goopeur\n**GOOP GOOP**\nINSCRIVEZ-VOUS !\nCordialement',
       raidIds: base?.raidSnapshots?.map((r: Json) => r.id) || [],
     }),
     [customChannel, setCustomChannel] = useState(false),

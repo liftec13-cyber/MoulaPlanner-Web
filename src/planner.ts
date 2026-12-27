@@ -204,6 +204,7 @@ export class Planner {
       this.loadDrafts();
       this.recheckLegacyBindingRejections();
       this.recheckLegacyRejectedCreates();
+      this.recheckRejectedCreateDocuments();
       this.loadNoteDrafts();
       this.phase = 'ready';
       this.emit();
@@ -828,6 +829,103 @@ export class Planner {
     this.persist();
   }
 
+  isOwnCreate(op: Operation) {
+    const i = op.body?.intent,
+      p = this.access?.profile,
+      old = op.body?.profile;
+    return (
+      !!p &&
+      op.kind === 'event' &&
+      op.path === 'moula-event-lifecycle' &&
+      op.body.action === 'COMMAND' &&
+      i?.contract === 'MPEVENT_INTENT_V2' &&
+      i.kind === 'CREATE_EVENT' &&
+      i.operationId === op.operationId &&
+      i.guildId === GUILD &&
+      i.eventId === null &&
+      i.expectedRevision === '0' &&
+      i.sourceId === p.sourceId &&
+      i.actorGuid === p.guid &&
+      i.realm === p.realm &&
+      old?.sourceId === p.sourceId &&
+      old.guid === p.guid &&
+      old.realm === p.realm
+    );
+  }
+  recheckRejectedCreateDocuments() {
+    if (!this.writeLease || !this.can('events.create')) return;
+    for (const op of this.ops) {
+      if (
+        ['CONFLICT', 'FAILED'].includes(op.state) &&
+        op.reason === 'EVENT_DOCUMENT_INVALID' &&
+        this.isOwnCreate(op)
+      ) {
+        // Read a fresh signed receipt; PENDING never sends this command again.
+        op.state = 'PENDING';
+        op.reads = 0;
+      }
+    }
+    this.persist();
+  }
+  rejectedCreates() {
+    if (!this.user) return [];
+    const raw = localStorage.getItem('moula-web:rejected-events:1:' + this.user.id);
+    try {
+      return JSON.parse(raw || '[]');
+    } catch {
+      return { unreadable: raw };
+    }
+  }
+  async retireRejectedCreate(op: Operation, receipt: Json) {
+    // This precise server refusal is recorded before enqueue/dispatch. Unknown
+    // outcomes, other refusals and MODIFY/DELETE never enter this path.
+    const epoch = this.epoch,
+      owner = this.user?.id;
+    if (
+      !this.writeLease ||
+      !this.isOwnCreate(op) ||
+      receipt.status !== 'FAILED' ||
+      receipt.reason !== 'EVENT_DOCUMENT_INVALID' ||
+      op.body.intentHash !== (await digest(op.body.intent))
+    )
+      return false;
+    if (
+      epoch !== this.epoch ||
+      owner !== this.user?.id ||
+      !this.writeLease ||
+      !this.isOwnCreate(op) ||
+      !this.ops.includes(op)
+    )
+      throw Error('Session changed');
+    const records = this.rejectedCreates();
+    if (!Array.isArray(records))
+      throw Error('Rejected event requests are preserved. Export pending work before continuing.');
+    const prior = records.find((r: Json) => r.operation?.operationId === op.operationId);
+    if (!prior && records.length >= 64)
+      throw Error('Rejected event requests are preserved. Export pending work before continuing.');
+    if (prior && prior.operation.body.intentHash !== op.body.intentHash)
+      throw new ApiError(502, 'INVALID_RECEIPT');
+    if (!prior)
+      records.push({
+        operation: { ...op, state: 'FAILED', reason: receipt.reason },
+        receipt,
+        confirmedAt: Date.now(),
+      });
+    // Keep an owner-scoped copy before removing anything from the active outbox.
+    localStorage.setItem('moula-web:rejected-events:1:' + this.user!.id, JSON.stringify(records));
+    const before = this.ops;
+    this.ops = this.ops.filter((item) => item !== op);
+    try {
+      this.persist();
+    } catch (error) {
+      this.ops = before;
+      throw error;
+    }
+    this.notice =
+      'Event creation was refused before publication. You can create it again; the rejected request is retained in the local export.';
+    return true;
+  }
+
   async recoverBinding(op: Operation, epoch: number) {
     const draft = this.drafts[op.eventId],
       command = op.body.op?.command;
@@ -1371,6 +1469,7 @@ export class Planner {
         (r.registrationId !== i.registrationId || r.targetStatus !== i.targetStatus))
     )
       throw new ApiError(502, 'INVALID_RECEIPT');
+    if (await this.retireRejectedCreate(op, r)) return;
     if (r.status === 'ACK') {
       this.ops = this.ops.filter((o) => o !== op);
       this.persist();
@@ -1448,6 +1547,7 @@ export class Planner {
     }
   }
   retry() {
+    this.recheckRejectedCreateDocuments();
     for (const o of this.ops)
       if (o.state === 'FAILED') {
         o.state = 'PENDING';
@@ -1467,6 +1567,7 @@ export class Planner {
         operations: this.ops,
         drafts: this.drafts,
         notes: this.noteDrafts,
+        rejectedEventCreates: this.rejectedCreates(),
       },
       null,
       2,

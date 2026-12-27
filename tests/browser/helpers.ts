@@ -50,6 +50,7 @@ export async function setup(
     eventCreateUnavailableOnce?: boolean;
     eventCreateUnavailableAlways?: boolean;
     pendingEventReceipt?: boolean;
+    rejectEventDocumentOnce?: boolean;
   } = {},
 ) {
   const calls: { name: string; body: any }[] = [],
@@ -522,7 +523,13 @@ export async function setup(
           return ok({ status: 'EVENT_REQUEST_UNAVAILABLE' }, 503);
         const prior = model.receipts.find((r) => r.operationId === i.operationId);
         if (!prior) {
-          if (i.kind === 'CREATE_EVENT') model.eventCreateEffects++;
+          const rejectedDocument =
+            i.kind === 'CREATE_EVENT' &&
+            (!/^🗓️[\p{L}\p{N}]+(?:[-_][\p{L}\p{N}]+)*$/u.test(i.document.channelName) ||
+              i.document.channelName !== i.document.channelName.toLowerCase() ||
+              (opts.rejectEventDocumentOnce && !model.eventCreateRejected));
+          if (rejectedDocument) model.eventCreateRejected = true;
+          else if (i.kind === 'CREATE_EVENT') model.eventCreateEffects++;
           model.receipts.push({
             operationId: i.operationId,
             eventId: i.eventId,
@@ -530,7 +537,12 @@ export async function setup(
             intentHash: body.intentHash,
             clientRevision: i.clientRevision,
             kind: i.kind,
-            status: opts.pendingEventReceipt && i.kind === 'CREATE_EVENT' ? 'PENDING' : 'ACK',
+            status: rejectedDocument
+              ? 'FAILED'
+              : opts.pendingEventReceipt && i.kind === 'CREATE_EVENT'
+                ? 'PENDING'
+                : 'ACK',
+            ...(rejectedDocument ? { reason: 'EVENT_DOCUMENT_INVALID' } : {}),
           });
         } else if (prior.intentHash !== body.intentHash) {
           return ok({ status: 'EVENT_UUID_REUSED' }, 400);
@@ -702,14 +714,50 @@ export async function setup(
       );
     }
     if (name === 'moula-archive-loot') {
-      if(body.action !== 'READ') throw Error('Unexpected loot mutation in generic archive test');
-      const archive = model.archives.find(r => r.eventId === body.eventId);
-      if(!archive) return ok({status:'ARCHIVE_NOT_FOUND'},404);
-      const issuedAt=new Date().toISOString().slice(0,19)+'Z',expiresAt=new Date(Date.now()+180000).toISOString().slice(0,19)+'Z';
-      const d={contract:'MPARCHIVE_RCLOOT_V1',project:PROJECT,guildId:GUILD,recipientUserId:OWNER,eventId:body.eventId,requestId:body.requestId,action:'READ',canImport:!opts.noteWriteDenied,issuedAt,expiresAt,archiveRevision:String(archive.events[0].archive.revision),revision:archive.events[0].archive.revision+':0',unchanged:false,compositions:archive.officialCompositions.map((c:any)=>({id:c.compositionId,name:c.name,format:c.format})),batches:[]};
-      const json=canonical(d),payload=['MPARCHIVELOOT1',PROJECT,GUILD,OWNER,body.eventId,body.requestId,issuedAt,expiresAt,createHash('sha256').update(json).digest('hex')].join('\n');
-      const signature=sign('RSA-SHA256',Buffer.from(payload),readFileSync(resolve('../Build/WebappE2E/private-test.pem'))).toString('hex');
-      return ok({json,proof:{schema:1,kid:'web-e2e-only',payload,signature}});
+      if (body.action !== 'READ') throw Error('Unexpected loot mutation in generic archive test');
+      const archive = model.archives.find((r) => r.eventId === body.eventId);
+      if (!archive) return ok({ status: 'ARCHIVE_NOT_FOUND' }, 404);
+      const issuedAt = new Date().toISOString().slice(0, 19) + 'Z',
+        expiresAt = new Date(Date.now() + 180000).toISOString().slice(0, 19) + 'Z';
+      const d = {
+        contract: 'MPARCHIVE_RCLOOT_V1',
+        project: PROJECT,
+        guildId: GUILD,
+        recipientUserId: OWNER,
+        eventId: body.eventId,
+        requestId: body.requestId,
+        action: 'READ',
+        canImport: !opts.noteWriteDenied,
+        issuedAt,
+        expiresAt,
+        archiveRevision: String(archive.events[0].archive.revision),
+        revision: archive.events[0].archive.revision + ':0',
+        unchanged: false,
+        compositions: archive.officialCompositions.map((c: any) => ({
+          id: c.compositionId,
+          name: c.name,
+          format: c.format,
+        })),
+        batches: [],
+      };
+      const json = canonical(d),
+        payload = [
+          'MPARCHIVELOOT1',
+          PROJECT,
+          GUILD,
+          OWNER,
+          body.eventId,
+          body.requestId,
+          issuedAt,
+          expiresAt,
+          createHash('sha256').update(json).digest('hex'),
+        ].join('\n');
+      const signature = sign(
+        'RSA-SHA256',
+        Buffer.from(payload),
+        readFileSync(resolve('../Build/WebappE2E/private-test.pem')),
+      ).toString('hex');
+      return ok({ json, proof: { schema: 1, kid: 'web-e2e-only', payload, signature } });
     }
     if (name === 'moula-comps-publish')
       return ok({

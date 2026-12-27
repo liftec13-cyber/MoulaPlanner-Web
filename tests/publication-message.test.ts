@@ -5,7 +5,7 @@ import {
   normalizePublicationMessage,
 } from '../src/publication-message.ts';
 test('publication bot message starts with the requested two role names', () =>
-  assert.equal(DEFAULT_PUBLICATION_MESSAGE, '@Officiers @Membres Compos raid'));
+  assert.equal(DEFAULT_PUBLICATION_MESSAGE, '@Officiers @Goopeur Compos raid'));
 test('publication text preserves ten lines, whitespace and markdown with canonical LF', () => {
   const lines = Array.from({ length: 10 }, (_, i) => 'Ligne ' + i);
   assert.equal(normalizePublicationMessage(lines.join('\r\n')), lines.join('\n'));

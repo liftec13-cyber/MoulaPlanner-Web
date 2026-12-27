@@ -107,7 +107,7 @@ test('create form defaults and date-driven Discord channel; confirm once', async
   await page.getByLabel('Event Name', { exact: true }).fill('Guild test preview');
   await page.getByRole('checkbox', { name: 'Onyxia', exact: true }).check();
   await expect(page.getByLabel('Discord Message BOT')).toHaveValue(
-    '@Officiers @Membres\n**GOOP GOOP**\nINSCRIVEZ-VOUS !\nCordialement',
+    '@Officiers @Goopeur\n**GOOP GOOP**\nINSCRIVEZ-VOUS !\nCordialement',
   );
   await page.screenshot({ path: 'test-results/create-event.png', fullPage: true });
   await page.getByRole('button', { name: 'Create & Publish', exact: true }).click();
@@ -126,7 +126,7 @@ test('create form defaults and date-driven Discord channel; confirm once', async
     .body.intent.document;
   expect(d.signupMode).toBe('UNLIMITED');
   expect(d.templateId).toBe('wowforever2');
-  expect(d.channelName).toBe('🗓️Lundi-20dec');
+  expect(d.channelName).toBe('🗓️lundi-20dec');
 });
 test('publish preserves statuses; editable title and Discord message; PNG export', async ({
   page,
@@ -314,7 +314,7 @@ test('mocked channel publication confirms the exact PNG and channel', async ({ p
   await expect(page.getByText('Published successfully.', { exact: true })).toBeVisible();
   const request = s.calls.find((c) => c.name === 'moula-comps-publish')!;
   expect(request.body.schema).toBe(3);
-  expect(request.body.messageText).toBe('@Officiers @Membres Compos raid');
+  expect(request.body.messageText).toBe('@Officiers @Goopeur Compos raid');
   expect(request.body.destination).toBe('EVENT');
   const png = Buffer.from(request.body.pngBase64, 'base64');
   expect(png.readUInt32BE(16)).toBeLessThanOrEqual(4096);

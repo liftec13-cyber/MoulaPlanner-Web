@@ -97,6 +97,25 @@ export interface EventForm {
   message: string;
   raidIds: string[];
 }
+export function normalizeEventChannel(input: string) {
+  const prefix = '🗓️';
+  let name = input.normalize('NFC').trim();
+  while (name.startsWith(prefix)) name = name.slice(prefix.length).trim();
+  name = name
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  if (
+    !name ||
+    !/^[\p{L}\p{N}]+(?:[-_][\p{L}\p{N}]+)*$/u.test(name) ||
+    name.length + prefix.length > 100
+  )
+    throw Error(
+      'Enter a Discord channel name using letters, numbers, spaces or hyphens (maximum 97 characters).',
+    );
+  return prefix + name;
+}
 export function createDocument(f: EventForm, context: Json) {
   const raids =
     context.catalogue?.raids?.filter(
@@ -125,7 +144,7 @@ export function createDocument(f: EventForm, context: Json) {
     instanceReference: raids[0].providerReference,
     templateId: 'wowforever2',
     leaderDiscordId: context.leaderDiscordId,
-    channelName: '🗓️' + f.channel.replace(/^🗓️\s*/, ''),
+    channelName: normalizeEventChannel(f.channel),
     categoryId: CATEGORY,
     signupMode: 'UNLIMITED',
     startsAt,

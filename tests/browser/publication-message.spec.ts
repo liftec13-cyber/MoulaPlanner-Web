@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { setup } from './helpers.ts';
-const DEFAULT = '@Officiers @Membres Compos raid';
+const DEFAULT = '@Officiers @Goopeur Compos raid';
 async function open(page: any) {
   await page.getByRole('button', { name: 'Comps', exact: true }).click();
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
@@ -15,7 +15,7 @@ test('Publish has a prefilled multiline Discord message in place of Note', async
   await expect(input).toHaveAttribute('rows', '5');
   await expect(input).toHaveAttribute('maxlength', '2000');
   await expect(page.getByLabel('Publication note')).toHaveCount(0);
-  await page.screenshot({path:'test-results/publish-message-default.png',fullPage:true});
+  await page.screenshot({ path: 'test-results/publish-message-default.png', fullPage: true });
   await input.fill(
     'Ligne 1\nLigne 2\nLigne 3\nLigne 4\nLigne 5\nLigne 6\nLigne 7\nLigne 8\nLigne 9\nLigne 10',
   );

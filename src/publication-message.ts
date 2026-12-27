@@ -1,4 +1,4 @@
-export const DEFAULT_PUBLICATION_MESSAGE = '@Officiers @Membres Compos raid';
+export const DEFAULT_PUBLICATION_MESSAGE = '@Officiers @Goopeur Compos raid';
 export const PUBLICATION_MESSAGE_LIMIT = 2000;
 export function normalizePublicationMessage(value: string) {
   if (typeof value !== 'string') throw Error('Invalid Discord message.');

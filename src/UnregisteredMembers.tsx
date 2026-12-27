@@ -130,7 +130,7 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
       <div className="unregistered-summary">
         <span>
           {list
-            ? `${list.members.length} non inscrit(s) · Officiers / Membres`
+            ? `${list.members.length} non inscrit(s) · Officiers / Goopeur`
             : loading
               ? 'Vérification des inscriptions…'
               : 'Non inscrits'}

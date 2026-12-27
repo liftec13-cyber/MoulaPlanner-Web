@@ -47,7 +47,7 @@ export function reminderError(e: unknown) {
   if (a.status === 401) return 'Reconnecte-toi à Discord.';
   if (a.status === 403) return 'Droits insuffisants pour ces rappels.';
   if (a.code === 'REMINDERS_ROLES_UNAVAILABLE')
-    return 'Les rôles Officiers/Membres ne sont pas vérifiables.';
+    return 'Les rôles Officiers/Goopeur ne sont pas vérifiables.';
   if (a.code === 'REMINDERS_GIF_UNAVAILABLE') return 'Le GIF doit être publié avant les rappels.';
   if (a.code === 'REMINDERS_EVENT_UNAVAILABLE')
     return 'Cet événement ou son salon est indisponible.';
