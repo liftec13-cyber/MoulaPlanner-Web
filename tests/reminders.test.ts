@@ -1,7 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Api } from '../src/api.ts';
-import { readUnregistered, sendReminder, deliveryLabel } from '../src/reminders.ts';
+import {
+  readUnregistered,
+  sendReminder,
+  deliveryLabel,
+  reminderSendLabel,
+  latestReminderSent,
+} from '../src/reminders.ts';
 import { OWNER, EVENT, DID } from './fixtures.ts';
 const op = '44444444-4444-4444-8444-444444444444',
   recipient = '123456789012345679';
@@ -81,4 +87,43 @@ test('per-recipient result labels keep closed and unknown separate from sent', (
   assert.equal(deliveryLabel('UNKNOWN'), 'Envoi non confirmé');
   assert.equal(deliveryLabel('SKIPPED', 'ALREADY_RESPONDED'), 'Déjà inscrit');
   assert.equal(deliveryLabel('SENT'), 'Envoyé');
+});
+
+test('last send uses Paris winter and summer time in the requested format', () => {
+  assert.equal(reminderSendLabel('2026-12-28T20:15:00Z'), 'SEND AT : 21:15 28/12/2026');
+  assert.equal(reminderSendLabel('2027-07-01T19:15:00Z'), 'SEND AT : 21:15 01/07/2027');
+  assert.equal(reminderSendLabel('2026-12-28T23:15:00Z'), 'SEND AT : 00:15 29/12/2026');
+  assert.equal(reminderSendLabel(null), 'SEND AT : —');
+});
+test('an older list or empty read cannot move a confirmed send time backwards', () => {
+  const time = '2026-12-28T20:15:00Z';
+  assert.equal(latestReminderSent(time, '2026-12-27T20:15:00Z'), time);
+  assert.equal(latestReminderSent(time, null), time);
+  assert.equal(latestReminderSent(null, time), time);
+  assert.equal(latestReminderSent(time, '2026-12-28T20:16:00Z'), '2026-12-28T20:16:00Z');
+});
+test('invalid timestamps are rejected by the client protocol', async () => {
+  const data = {
+    schema: 1,
+    actorId: OWNER,
+    eventId: EVENT,
+    event: {
+      id: EVENT,
+      channelId: DID,
+      channelUrl: `https://discord.com/channels/1549887981014360166/${DID}`,
+    },
+    members: [],
+    canSend: true,
+    message: 'Reminder',
+    checkedAt: new Date().toISOString(),
+    lastSentAt: '28/12/2026',
+  };
+  const api = new Api(
+    'https://unit.invalid',
+    'public',
+    async () => 'synthetic',
+    async () => Response.json(data),
+  );
+  await assert.rejects(readUnregistered(api, OWNER, EVENT));
+  assert.equal(reminderSendLabel('invalid'), 'SEND AT : —');
 });

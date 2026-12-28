@@ -11,6 +11,7 @@ export interface ReminderList {
   canSend: boolean;
   message: string;
   checkedAt: string;
+  lastSentAt?: string | null;
   event: { id: string; title: string; startsAt: string; channelId: string; channelUrl: string };
 }
 export type DeliveryState = 'SENT' | 'REFUSED' | 'SKIPPED' | 'UNKNOWN';
@@ -23,8 +24,38 @@ export interface ReminderReceipt {
   state: DeliveryState;
   reason?: string;
   messageId?: string;
+  sentAt?: string | null;
 }
 const snow = (s: unknown): s is string => typeof s === 'string' && /^[1-9][0-9]{14,19}$/.test(s);
+const sentFormat = new Intl.DateTimeFormat('fr-FR', {
+  timeZone: 'Europe/Paris',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+export function validReminderSentAt(value: unknown): value is string | null | undefined {
+  return (
+    value == null ||
+    (typeof value === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,7})?(Z|[+-]\d{2}:\d{2})$/.test(value) &&
+      Number.isFinite(Date.parse(value)))
+  );
+}
+export function latestReminderSent(current: string | null, next?: string | null) {
+  return next && validReminderSentAt(next) && (!current || Date.parse(next) > Date.parse(current))
+    ? next
+    : current;
+}
+export function reminderSendLabel(value?: string | null) {
+  if (!value || !validReminderSentAt(value)) return 'SEND AT : —';
+  const parts = Object.fromEntries(
+    sentFormat.formatToParts(new Date(value)).map((p) => [p.type, p.value]),
+  );
+  return `SEND AT : ${parts.hour}:${parts.minute} ${parts.day}/${parts.month}/${parts.year}`;
+}
 export function deliveryLabel(state: DeliveryState, reason?: string) {
   return state === 'SENT'
     ? 'Envoyé'
@@ -75,6 +106,7 @@ export async function readUnregistered(
     typeof v.canSend !== 'boolean' ||
     typeof v.message !== 'string' ||
     !Number.isFinite(Date.parse(v.checkedAt)) ||
+    !validReminderSentAt(v.lastSentAt) ||
     !Array.isArray(v.members) ||
     v.members.length > 20000 ||
     v.members.some(
@@ -105,7 +137,7 @@ export async function sendReminder(
     v.operationId !== operation ||
     v.recipientId !== recipient ||
     !['SENT', 'REFUSED', 'SKIPPED', 'UNKNOWN'].includes(v.state) ||
-    (v.state === 'SENT' && !snow(v.messageId))
+    (v.state === 'SENT' && (!snow(v.messageId) || !validReminderSentAt(v.sentAt)))
   )
     throw Error('REMINDERS_RECEIPT_INVALID');
   return v as ReminderReceipt;

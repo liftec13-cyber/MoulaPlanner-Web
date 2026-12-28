@@ -5,6 +5,8 @@ import {
   sendReminder,
   deliveryLabel,
   reminderError,
+  reminderSendLabel,
+  latestReminderSent,
   type ReminderList,
   type ReminderReceipt,
 } from './reminders.ts';
@@ -22,6 +24,7 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
     [status, setStatus] = useState(''),
+    [lastSentAt, setLastSentAt] = useState<string | null>(null),
     [fresh, setFresh] = useState(false),
     [retryAt, setRetryAt] = useState(0),
     [now, setNow] = useState(Date.now());
@@ -35,6 +38,7 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
     setBusy(false);
     setLoading(true);
     setStatus('');
+    setLastSentAt(null);
     setFresh(false);
     setRetryAt(0);
     readBusy.current = false;
@@ -49,6 +53,7 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
         const data = await readUnregistered(p.api, owner, eventId, force);
         if (stamp.current !== generation) return;
         setList(data);
+        setLastSentAt((old) => latestReminderSent(old, data.lastSentAt));
         setFresh(true);
         setRetryAt(0);
         setChecked(
@@ -100,6 +105,7 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
         const result = await sendReminder(p.api, owner, eventId, op.current, ids[i]);
         if (stamp.current !== generation) break;
         setReceipts((old) => ({ ...old, [ids[i]]: result }));
+        if (result.state === 'SENT') setLastSentAt((old) => latestReminderSent(old, result.sentAt));
         setChecked((old) => {
           const next = new Set(old);
           next.delete(ids[i]);
@@ -176,6 +182,9 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
           {retryAt > now
             ? `Lecture en pause · nouvel essai dans ${Math.max(1, Math.ceil((retryAt - now) / 1000))} s.`
             : status || `${checked.size} sélectionné(s) · MP avec le GIF et le lien de l’événement`}
+        </p>
+        <p className="reminder-last-sent" aria-label="Dernier MP envoyé">
+          {reminderSendLabel(lastSentAt)}
         </p>
         <button
           className="accent"

@@ -2769,6 +2769,11 @@ small {
   min-height: 30px;
   color: #a6bad2;
 }
+.reminders-footer .reminder-last-sent {
+  min-height: 0;
+  margin: 0 0 8px;
+  white-space: nowrap;
+}
 .reminders-footer button {
   width: 100%;
 }

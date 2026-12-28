@@ -9,6 +9,8 @@ const members = [
 async function open(page: any, option = '') {
   const s = await setup(page);
   const sent: any[] = [];
+  const history = new Map<string, string>();
+  if (option === 'history') history.set(EVENT, '2026-12-27T19:05:00Z');
   await page.route('**/functions/v1/moula-reminders', async (route: any) => {
     const b = route.request().postDataJSON();
     if (b.action === 'LIST')
@@ -27,6 +29,7 @@ async function open(page: any, option = '') {
           checkedAt: new Date().toISOString(),
           canSend: true,
           message: 'Example reminder',
+          lastSentAt: history.get(b.eventId) || null,
           members,
         },
       });
@@ -37,6 +40,9 @@ async function open(page: any, option = '') {
         headers: { 'retry-after': '5' },
         json: { status: 'REMINDERS_DISCORD_WAIT' },
       });
+    const state =
+      option === 'unknown' ? 'UNKNOWN' : b.recipientId === members[1].id ? 'REFUSED' : 'SENT';
+    if (state === 'SENT') history.set(b.eventId, '2026-12-28T20:15:00Z');
     return route.fulfill({
       json: {
         schema: 1,
@@ -44,10 +50,11 @@ async function open(page: any, option = '') {
         eventId: b.eventId,
         operationId: b.operationId,
         recipientId: b.recipientId,
-        state: b.recipientId === members[1].id ? 'REFUSED' : 'SENT',
+        state,
         ...(b.recipientId === members[1].id
           ? { reason: 'DM_CLOSED' }
           : { messageId: '123456789012345690' }),
+        ...(state === 'SENT' ? { sentAt: '2026-12-28T20:15:00Z' } : {}),
       },
     });
   });
@@ -72,7 +79,7 @@ test('nonregistered checkboxes replace A-Z; send only checked and show each resu
   expect(s.sent.every((b: any) => b.eventId === EVENT)).toBeTruthy();
   expect(new Set(s.sent.map((b: any) => b.operationId)).size).toBe(1);
   await expect(page.getByLabel('Rappeler Cyst')).toBeEnabled();
-  await page.screenshot({ path: '../Build/Unregistered126-Web056/web-reminders.png' });
+  await page.screenshot({ path: '../Build/ReminderSent130/web-reminders.png' });
 });
 test('private reminder pause does not disable normal reserve or a player move', async ({
   page,
@@ -117,11 +124,12 @@ test('phone selects and sends a reminder by taps without horizontal overflow', a
     await page.getByRole('button', { name: 'SEND MP', exact: true }).tap();
     await expect(page.getByText('Envoyé', { exact: true })).toBeVisible();
     expect(s.sent).toHaveLength(1);
+    await expect(page.getByLabel('Dernier MP envoyé')).toHaveText('SEND AT : 21:15 28/12/2026');
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
     ).toBeTruthy();
     await page.screenshot({
-      path: '../Build/Unregistered126-Web056/web-reminders-phone.png',
+      path: '../Build/ReminderSent130/web-reminders-phone.png',
       fullPage: true,
     });
   } finally {
@@ -212,4 +220,52 @@ test('real Retry-After countdown retains rows and automatically reloads after ex
   await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled();
   await expect(page.getByLabel('Rappeler Kzey Jones')).toBeChecked();
   await expect(page.getByRole('button', { name: 'SEND MP', exact: true })).toBeEnabled();
+});
+
+test('historical send time is restored above SEND MP without sending any message', async ({
+  page,
+}) => {
+  const s = await open(page, 'history');
+  const label = page.getByLabel('Dernier MP envoyé');
+  await expect(label).toHaveText('SEND AT : 20:05 27/12/2026');
+  const box = await label.boundingBox(),
+    button = await page.getByRole('button', { name: 'SEND MP', exact: true }).boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(button!.y);
+  expect(s.sent).toHaveLength(0);
+  await page.screenshot({ path: '../Build/ReminderSent130/web-send-at.png', fullPage: true });
+});
+test('only a confirmed successful send advances the date, including a partial batch', async ({
+  page,
+}) => {
+  await open(page);
+  const label = page.getByLabel('Dernier MP envoyé');
+  await expect(label).toHaveText('SEND AT : —');
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Drabe').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByText('MP refusé', { exact: true })).toBeVisible();
+  await expect(label).toHaveText('SEND AT : 21:15 28/12/2026');
+  await page.screenshot({
+    path: '../Build/ReminderSent130/web-send-at-confirmed.png',
+    fullPage: true,
+  });
+});
+for (const option of ['pause', 'unknown'])
+  test(option + ' does not create a successful send timestamp', async ({ page }) => {
+    await open(page, option);
+    await page.getByLabel('Rappeler Kzey Jones').check();
+    await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+    await expect(page.getByLabel('Dernier MP envoyé')).toHaveText('SEND AT : —');
+  });
+test('send time is event-scoped and restored when returning to the first event', async ({
+  page,
+}) => {
+  await open(page, 'history');
+  await expect(page.getByLabel('Dernier MP envoyé')).toHaveText('SEND AT : 20:05 27/12/2026');
+  await page.getByRole('combobox', { name: 'Event', exact: true }).selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Non inscrits', exact: true }).click();
+  await expect(page.getByLabel('Dernier MP envoyé')).toHaveText('SEND AT : —');
+  await page.getByRole('combobox', { name: 'Event', exact: true }).selectOption({ index: 0 });
+  await page.getByRole('button', { name: 'Non inscrits', exact: true }).click();
+  await expect(page.getByLabel('Dernier MP envoyé')).toHaveText('SEND AT : 20:05 27/12/2026');
 });
