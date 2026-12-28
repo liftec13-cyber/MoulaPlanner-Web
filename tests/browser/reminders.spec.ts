@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { setup } from './helpers.ts';
+import { batchFor } from '../../src/reminders.ts';
 import { OWNER, EVENT, CHANNEL } from '../fixtures.ts';
 const members = [
   { id: '123456789012345679', name: 'Kzey Jones' },
@@ -10,9 +11,37 @@ async function open(page: any, option = '') {
   const s = await setup(page);
   const sent: any[] = [];
   const history = new Map<string, string>();
+  const records = new Map<string, any>();
+  const batches = new Map<string, { operationId: string; ids: string[] }>();
+  let pauseSent = false;
   if (option === 'history') history.set(EVENT, '2026-12-27T19:05:00Z');
   await page.route('**/functions/v1/moula-reminders', async (route: any) => {
     const b = route.request().postDataJSON();
+    if (b.action === 'PREPARE') {
+      for (const id of b.recipientIds) {
+        const key = b.eventId + '|' + id;
+        if (records.get(key)?.operationId !== b.operationId)
+          records.set(key, {
+            recipientId: id,
+            operationId: b.operationId,
+            state: 'PENDING',
+            updatedAt: new Date().toISOString(),
+          });
+      }
+      batches.set(b.eventId, { operationId: b.operationId, ids: b.recipientIds });
+      const all = Object.fromEntries([...records.values()].map((r) => [r.recipientId, r]));
+      return route.fulfill({
+        json: {
+          schema: 1,
+          actorId: OWNER,
+          eventId: b.eventId,
+          operationId: b.operationId,
+          prepared: true,
+          deliveries: [...records].filter(([k]) => k.startsWith(b.eventId + '|')).map(([, v]) => v),
+          batch: batchFor(b.operationId, b.recipientIds, all),
+        },
+      });
+    }
     if (b.action === 'LIST')
       return route.fulfill({
         json: {
@@ -31,18 +60,37 @@ async function open(page: any, option = '') {
           message: 'Example reminder',
           lastSentAt: history.get(b.eventId) || null,
           members,
+          deliveries: [...records].filter(([k]) => k.startsWith(b.eventId + '|')).map(([, v]) => v),
+          batch: batches.has(b.eventId)
+            ? batchFor(
+                batches.get(b.eventId)!.operationId,
+                batches.get(b.eventId)!.ids,
+                Object.fromEntries([...records.values()].map((r) => [r.recipientId, r])),
+              )
+            : null,
         },
       });
     sent.push(b);
-    if (option === 'pause')
+    if (option === 'pause' || (option === 'pauseOnce' && !pauseSent)) {
+      pauseSent = true;
       return route.fulfill({
         status: 429,
-        headers: { 'retry-after': '5' },
+        headers: { 'retry-after': option === 'pauseOnce' ? '1' : '5' },
         json: { status: 'REMINDERS_DISCORD_WAIT' },
       });
+    }
     const state =
       option === 'unknown' ? 'UNKNOWN' : b.recipientId === members[1].id ? 'REFUSED' : 'SENT';
     if (state === 'SENT') history.set(b.eventId, '2026-12-28T20:15:00Z');
+    records.set(b.eventId + '|' + b.recipientId, {
+      recipientId: b.recipientId,
+      operationId: b.operationId,
+      state,
+      updatedAt: new Date().toISOString(),
+      ...(state === 'SENT'
+        ? { messageId: '123456789012345690', sentAt: '2026-12-28T20:15:00Z' }
+        : {}),
+    });
     return route.fulfill({
       json: {
         schema: 1,
@@ -73,13 +121,13 @@ test('nonregistered checkboxes replace A-Z; send only checked and show each resu
   await page.getByLabel('Rappeler Kzey Jones').check();
   await page.getByLabel('Rappeler Drabe').check();
   await send.click();
-  await expect(page.getByText('Envoyé', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^Envoyé ·/)).toBeVisible();
   await expect(page.getByText('MP refusé', { exact: true })).toBeVisible();
   expect(s.sent.map((b: any) => b.recipientId)).toEqual(members.slice(0, 2).map((m) => m.id));
   expect(s.sent.every((b: any) => b.eventId === EVENT)).toBeTruthy();
   expect(new Set(s.sent.map((b: any) => b.operationId)).size).toBe(1);
   await expect(page.getByLabel('Rappeler Cyst')).toBeEnabled();
-  await page.screenshot({ path: '../Build/ReminderSent130/web-reminders.png' });
+  await page.screenshot({ path: '../Build/ReminderDelivery131/web-reminders.png' });
 });
 test('private reminder pause does not disable normal reserve or a player move', async ({
   page,
@@ -122,14 +170,14 @@ test('phone selects and sends a reminder by taps without horizontal overflow', a
     await expect(label).toBeChecked();
     expect((await label.locator('..').boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await page.getByRole('button', { name: 'SEND MP', exact: true }).tap();
-    await expect(page.getByText('Envoyé', { exact: true })).toBeVisible();
+    await expect(page.getByText(/^Envoyé ·/)).toBeVisible();
     expect(s.sent).toHaveLength(1);
     await expect(page.getByLabel('Dernier MP envoyé')).toHaveText('SEND AT : 21:15 28/12/2026');
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
     ).toBeTruthy();
     await page.screenshot({
-      path: '../Build/ReminderSent130/web-reminders-phone.png',
+      path: '../Build/ReminderDelivery131/web-reminders-phone.png',
       fullPage: true,
     });
   } finally {
@@ -232,7 +280,7 @@ test('historical send time is restored above SEND MP without sending any message
     button = await page.getByRole('button', { name: 'SEND MP', exact: true }).boundingBox();
   expect(box!.y + box!.height).toBeLessThanOrEqual(button!.y);
   expect(s.sent).toHaveLength(0);
-  await page.screenshot({ path: '../Build/ReminderSent130/web-send-at.png', fullPage: true });
+  await page.screenshot({ path: '../Build/ReminderDelivery131/web-send-at.png', fullPage: true });
 });
 test('only a confirmed successful send advances the date, including a partial batch', async ({
   page,
@@ -246,7 +294,7 @@ test('only a confirmed successful send advances the date, including a partial ba
   await expect(page.getByText('MP refusé', { exact: true })).toBeVisible();
   await expect(label).toHaveText('SEND AT : 21:15 28/12/2026');
   await page.screenshot({
-    path: '../Build/ReminderSent130/web-send-at-confirmed.png',
+    path: '../Build/ReminderDelivery131/web-send-at-confirmed.png',
     fullPage: true,
   });
 });
@@ -268,4 +316,46 @@ test('send time is event-scoped and restored when returning to the first event',
   await page.getByRole('combobox', { name: 'Event', exact: true }).selectOption({ index: 0 });
   await page.getByRole('button', { name: 'Non inscrits', exact: true }).click();
   await expect(page.getByLabel('Dernier MP envoyé')).toHaveText('SEND AT : 20:05 27/12/2026');
+});
+
+test('confirmed recipient proof and batch survive a full page reload', async ({ page }) => {
+  await open(page);
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Drabe').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('1 / 2 envoyé(s)');
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('1 refusé(s)');
+  await page.reload();
+  await page.getByRole('button', { name: 'Comps', exact: true }).click();
+  await page.getByRole('button', { name: 'Non inscrits', exact: true }).click();
+  await expect(page.getByText(/^Envoyé · 21:15 28\/12\/2026/)).toBeVisible();
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('1 refusé(s)');
+  await page.screenshot({ path: '../Build/ReminderDelivery131/web-delivery-proof.png' });
+});
+test('a server pause resumes the same recipient and continues with the remaining checked players', async ({
+  page,
+}) => {
+  const s = await open(page, 'pauseOnce');
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Cyst').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('2 / 2 envoyé(s)', {
+    timeout: 12000,
+  });
+  expect(s.sent.map((b: any) => b.recipientId)).toEqual([
+    members[0].id,
+    members[0].id,
+    members[2].id,
+  ]);
+});
+test('leaving during a batch preserves the unsent recipient as unprocessed', async ({ page }) => {
+  await open(page, 'pause');
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Cyst').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('en pause');
+  await page.getByRole('button', { name: 'Role', exact: true }).click();
+  await page.getByRole('button', { name: 'Non inscrits', exact: true }).click();
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('2 non traité(s)');
+  await expect(page.getByText('Non traité', { exact: true })).toHaveCount(2);
 });

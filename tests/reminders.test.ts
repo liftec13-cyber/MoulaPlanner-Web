@@ -127,3 +127,31 @@ test('invalid timestamps are rejected by the client protocol', async () => {
   await assert.rejects(readUnregistered(api, OWNER, EVENT));
   assert.equal(reminderSendLabel('invalid'), 'SEND AT : —');
 });
+
+import {
+  readDeliveryHistory,
+  batchFor,
+  batchLabel,
+  deliveryHistoryLabel,
+} from '../src/reminders.ts';
+test('proof requires a real Discord message ID and confirmed time', () => {
+  const r = {
+    recipientId: '123456789012345679',
+    operationId: '44444444-4444-4444-8444-444444444444',
+    state: 'SENT',
+    updatedAt: '2026-12-28T20:15:00Z',
+    sentAt: '2026-12-28T20:15:00Z',
+    messageId: '123456789012345690',
+  };
+  assert.equal(readDeliveryHistory({ deliveries: [r] }).deliveries.length, 1);
+  assert.throws(() => readDeliveryHistory({ deliveries: [{ ...r, messageId: null }] }));
+  assert.equal(deliveryHistoryLabel(r as any), 'Envoyé · 21:15 28/12/2026');
+});
+test('unprocessed members are counted separately from confirmed deliveries', () => {
+  const op = '44444444-4444-4444-8444-444444444444';
+  const b = batchFor(op, ['one', 'two'], { one: { operationId: op, state: 'SENT' } as any });
+  assert.equal(b.sent, 1);
+  assert.equal(b.pending, 1);
+  assert.match(batchLabel(b), /1 non traité/);
+  assert.throws(() => readDeliveryHistory({ batch: { ...b, total: 99 } }));
+});

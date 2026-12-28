@@ -3,7 +3,12 @@ import { planner as p } from './planner.ts';
 import {
   readUnregistered,
   sendReminder,
-  deliveryLabel,
+  prepareReminders,
+  deliveryHistoryLabel,
+  batchFor,
+  batchLabel,
+  type DeliveryRecord,
+  type DeliveryBatch,
   reminderError,
   reminderSendLabel,
   latestReminderSent,
@@ -20,7 +25,9 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
     reload = useRef<(force?: boolean) => Promise<void>>(async () => {});
   const [list, setList] = useState<ReminderList | null>(null),
     [checked, setChecked] = useState(new Set<string>()),
-    [receipts, setReceipts] = useState<Record<string, ReminderReceipt>>({}),
+    [receipts, setReceipts] = useState<Record<string, ReminderReceipt | DeliveryRecord>>({}),
+    [serverBatch, setServerBatch] = useState<DeliveryBatch | null>(null),
+    [localBatch, setLocalBatch] = useState<{ operationId: string; ids: string[] } | null>(null),
     [busy, setBusy] = useState(false),
     [loading, setLoading] = useState(true),
     [status, setStatus] = useState(''),
@@ -35,6 +42,8 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
     setList(null);
     setChecked(new Set());
     setReceipts({});
+    setServerBatch(null);
+    setLocalBatch(null);
     setBusy(false);
     setLoading(true);
     setStatus('');
@@ -53,6 +62,9 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
         const data = await readUnregistered(p.api, owner, eventId, force);
         if (stamp.current !== generation) return;
         setList(data);
+        setReceipts(Object.fromEntries((data.deliveries || []).map((r) => [r.recipientId, r])));
+        setServerBatch(data.batch || null);
+        setLocalBatch(null);
         setLastSentAt((old) => latestReminderSent(old, data.lastSentAt));
         setFresh(true);
         setRetryAt(0);
@@ -98,11 +110,33 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
     setBusy(true);
     setStatus('Envoi des rappels…');
     try {
+      const prepared = await prepareReminders(p.api, owner, eventId, op.current, ids);
+      if (stamp.current !== generation) return;
+      setReceipts(Object.fromEntries(prepared.deliveries.map((r) => [r.recipientId, r])));
+      setServerBatch(prepared.batch);
+      setLocalBatch({ operationId: op.current, ids });
       for (let i = 0; i < ids.length; i++) {
         if (stamp.current !== generation) break;
         if (i > 0) await new Promise((resolve) => setTimeout(resolve, 2100));
         if (stamp.current !== generation) break;
-        const result = await sendReminder(p.api, owner, eventId, op.current, ids[i]);
+        let result: ReminderReceipt;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            result = await sendReminder(p.api, owner, eventId, op.current, ids[i]);
+            break;
+          } catch (e) {
+            const err = e as { status?: number; retryAt?: number };
+            const wait = (err.retryAt || 0) - Date.now();
+            if (err.status !== 429 || attempt >= 2 || wait <= 0 || wait > 60000) throw e;
+            setRetryAt(err.retryAt!);
+            setStatus('En pause · reprise du lot après le délai Discord');
+            while (Date.now() < err.retryAt!) {
+              await new Promise((r) => setTimeout(r, 250));
+              if (stamp.current !== generation) return;
+            }
+            setRetryAt(0);
+          }
+        }
         if (stamp.current !== generation) break;
         setReceipts((old) => ({ ...old, [ids[i]]: result }));
         if (result.state === 'SENT') setLastSentAt((old) => latestReminderSent(old, result.sentAt));
@@ -113,10 +147,11 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
         });
         setStatus(`${i + 1} / ${ids.length} traité(s)`);
       }
+      if (stamp.current === generation) op.current = crypto.randomUUID();
     } catch (e) {
       if (stamp.current === generation) {
         setFresh(false);
-        setStatus(reminderError(e));
+        setStatus('Lot interrompu. ' + reminderError(e));
         const at = (e as { retryAt?: number }).retryAt || 0;
         setRetryAt(at);
         if (at > Date.now()) nextRead.current = at;
@@ -128,6 +163,9 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
       }
     }
   };
+  const batch = localBatch
+    ? batchFor(localBatch.operationId, localBatch.ids, receipts)
+    : serverBatch;
   const members = (list?.members || []).filter((m) =>
     m.name.toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr')),
   );
@@ -156,7 +194,7 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
               type="checkbox"
               aria-label={`Rappeler ${m.name}`}
               checked={checked.has(m.id)}
-              disabled={busy || !!receipts[m.id]}
+              disabled={busy}
               onChange={(e) =>
                 setChecked((old) => {
                   const next = new Set(old);
@@ -167,20 +205,23 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
               }
             />
             <span>{m.name}</span>
-            {receipts[m.id] && (
-              <small className={'delivery-' + receipts[m.id].state.toLowerCase()}>
-                {deliveryLabel(receipts[m.id].state, receipts[m.id].reason)}
-              </small>
-            )}
+            <small className={'delivery-' + (receipts[m.id]?.state.toLowerCase() || 'pending')}>
+              {receipts[m.id] ? deliveryHistoryLabel(receipts[m.id]) : 'Pas d’envoi enregistré'}
+            </small>
           </label>
         ))}
       </div>
       {!list && !loading && <p className="muted">Liste indisponible. Clique sur Refresh.</p>}
       {list && members.length === 0 && <p className="muted">Aucun membre sans réponse.</p>}
       <div className="reminders-footer">
+        {batch && (
+          <p className="reminder-batch" aria-label="Bilan du dernier lot">
+            {batchLabel(batch)}
+          </p>
+        )}
         <p role="status">
           {retryAt > now
-            ? `Lecture en pause · nouvel essai dans ${Math.max(1, Math.ceil((retryAt - now) / 1000))} s.`
+            ? `${busy ? 'Envoi' : 'Lecture'} en pause · reprise dans ${Math.max(1, Math.ceil((retryAt - now) / 1000))} s.`
             : status || `${checked.size} sélectionné(s) · MP avec le GIF et le lien de l’événement`}
         </p>
         <p className="reminder-last-sent" aria-label="Dernier MP envoyé">

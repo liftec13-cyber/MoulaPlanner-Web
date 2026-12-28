@@ -2818,3 +2818,32 @@ small {
   font-size: 12px;
   padding: 5px 9px;
 }
+
+.unregistered-list {
+  align-items: start;
+}
+.unregistered-member small {
+  flex-basis: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.unregistered-member .delivery-sent {
+  color: #4cc38a;
+}
+.unregistered-member .delivery-refused {
+  color: #ff6677;
+}
+.unregistered-member .delivery-pending {
+  color: #a6bad2;
+}
+.unregistered-member .delivery-in_progress {
+  color: #72c6ff;
+}
+.reminders-footer .reminder-batch {
+  font-weight: 600;
+  line-height: 1.55;
+  min-height: 0;
+  margin: 0 0 10px;
+  color: #dce7f3;
+}
