@@ -218,9 +218,8 @@ export async function publishPng(
   s: Snapshot,
   destination: 'OFF' | 'EVENT' | 'DOWNLOAD',
 ): Promise<string> {
-  const snapshot = structuredClone(s),
-    blob = await renderPng(snapshot);
   if (destination === 'DOWNLOAD') {
+    const blob = await renderPng(structuredClone(s));
     const url = URL.createObjectURL(blob),
       a = document.createElement('a');
     a.href = url;
@@ -234,80 +233,81 @@ export async function publishPng(
   if (planner.ops.length || Object.keys(planner.drafts).length)
     throw Error('Wait for central confirmation before publishing');
   const owner = planner.user.id;
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)))
-    .map((x) => x.toString(16).padStart(2, '0'))
-    .join('');
   const expectedChannelId = destination === 'EVENT' ? s.event.channelId : '1549887982423777358';
   if (!expectedChannelId) throw Error('This event has no confirmed Discord channel');
-  const messageText =
-    snapshot.messageText === undefined
-      ? undefined
-      : normalizePublicationMessage(snapshot.messageText);
-  const messageSha256 =
-    messageText === undefined
-      ? undefined
-      : Array.from(
-          new Uint8Array(
-            await crypto.subtle.digest('SHA-256', new TextEncoder().encode(messageText)),
-          ),
-        )
-          .map((x) => x.toString(16).padStart(2, '0'))
-          .join('');
-  const key =
-    messageText === undefined
-      ? `moula-web:publish:1:${owner}:${s.event.id}:${destination}:${hash}`
-      : `moula-web:publish:3:${owner}:${s.event.id}:${destination}:${hash}:${messageSha256}`;
-  const prior = localStorage.getItem(key);
-  if (prior)
-    throw Error(
-      'This image already has a publication request. Check Discord before sending another copy.',
-    );
-  const operationId = crypto.randomUUID();
-  localStorage.setItem(
-    key,
-    JSON.stringify({
-      operationId,
-      hash,
-      channel: expectedChannelId,
-      state: 'PENDING',
-      createdAt: Date.now(),
-    }),
-  );
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 32768)
-    binary += String.fromCharCode(...bytes.slice(i, i + 32768));
-  const body = {
-    schema: messageText !== undefined ? 3 : destination === 'EVENT' ? 2 : 1,
-    operationId,
+  const messageText = normalizePublicationMessage(s.messageText || '');
+  const sha = async (text: string) =>
+    Array.from(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
+    )
+      .map((n) => n.toString(16).padStart(2, '0'))
+      .join('');
+  const messageSha256 = await sha(messageText);
+  const intent = {
     eventId: s.event.id,
     format: s.format,
-    pngBase64: btoa(binary),
-    pngSha256: hash,
-    ...(destination === 'EVENT' || messageText !== undefined
-      ? { destination, expectedChannelId }
-      : {}),
-    ...(messageText !== undefined ? { messageText, messageSha256 } : {}),
+    destination,
+    expectedChannelId,
+    title: s.title,
+    messageText,
+    revisions: s.comps.map((c) => [c.id, c.revision]).sort(),
   };
+  const key = `moula-web:publish:4:${owner}:${await sha(JSON.stringify(intent))}`;
+  const prior = JSON.parse(localStorage.getItem(key) || 'null');
+  if (prior?.state === 'ACK')
+    throw Error(
+      'This publication is already confirmed. Check Discord before sending another copy.',
+    );
+  const operationId = prior?.operationId || crypto.randomUUID();
+  localStorage.setItem(
+    key,
+    JSON.stringify({ operationId, eventId: s.event.id, state: 'PENDING', createdAt: Date.now() }),
+  );
   try {
-    const r = await planner.api.edge('moula-comps-publish', body);
+    const r = await planner.api.edge('moula-comps-publish', {
+      schema: 4,
+      operationId,
+      eventId: s.event.id,
+      format: s.format,
+      destination,
+      expectedChannelId,
+      title: s.title,
+      messageText,
+      client: 'WEB',
+    });
     if (
       planner.user?.id !== owner ||
+      r.schema !== 4 ||
       r.status !== 'ACK' ||
       r.operationId !== operationId ||
-      r.pngSha256 !== hash ||
-      (messageSha256 !== undefined && r.messageSha256 !== messageSha256) ||
       r.channelId !== expectedChannelId ||
-      !/^[1-9][0-9]{14,19}$/.test(r.messageId || '')
+      r.messageSha256 !== messageSha256 ||
+      !/^[1-9][0-9]{14,19}$/.test(r.messageId || '') ||
+      !/^[a-f0-9]{64}$/.test(r.pngSha256 || '') ||
+      !/^[a-f0-9]{64}$/.test(r.snapshotSha256 || '') ||
+      !Array.isArray(r.revisions) ||
+      r.revisions.length < 1 ||
+      r.revisions.length > 26 ||
+      new Set(r.revisions.map((v: { id: string }) => v.id)).size !== r.revisions.length ||
+      r.revisions.some(
+        (v: { id: string; name: string; revision: string }) =>
+          !/^[a-f0-9-]{36}$/.test(v.id) ||
+          typeof v.name !== 'string' ||
+          !/^[0-9]+$/.test(v.revision),
+      ) ||
+      !Number.isFinite(Date.parse(r.confirmedAt)) ||
+      r.renderer !== 'MOULA_SERVER_PNG_1'
     )
       throw Error('Publication not confirmed. Check Discord before sending again.');
-    localStorage.setItem(
-      key,
-      JSON.stringify({ operationId, hash, messageId: r.messageId, state: 'ACK' }),
+    localStorage.setItem(key, JSON.stringify({ ...r, eventId: s.event.id, state: 'ACK' }));
+    return (
+      'Published · ' +
+      r.revisions
+        .map((v: { name: string; revision: string }) => `${v.name} r${v.revision}`)
+        .join(' · ')
     );
-    return 'Published successfully.';
   } catch (e) {
-    if (e instanceof ApiError && [400, 401, 403, 404, 413, 429].includes(e.status))
+    if (e instanceof ApiError && [400, 401, 403, 404, 409, 413, 426, 429].includes(e.status))
       localStorage.removeItem(key);
     throw e;
   }

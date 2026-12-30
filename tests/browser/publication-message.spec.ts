@@ -49,17 +49,22 @@ for (const target of ['Publish Off', 'Publish Channel'])
       void d.accept();
     });
     await page.getByRole('button', { name: target, exact: true }).click();
-    await expect(page.getByText('Published successfully.', { exact: true })).toBeVisible();
+    await expect(page.getByText('Published ·', { exact: false })).toBeVisible();
     const calls = s.calls.filter((c) => c.name === 'moula-comps-publish');
     expect(calls).toHaveLength(1);
     const b = calls[0].body;
-    expect(b.schema).toBe(3);
+    expect(b.schema).toBe(4);
     expect(b.messageText).toBe(message);
     expect(b.destination).toBe(target === 'Publish Off' ? 'OFF' : 'EVENT');
-    expect(b.messageSha256).toBe(createHash('sha256').update(message).digest('hex'));
-    expect(b.pngSha256).toBe(
-      createHash('sha256').update(Buffer.from(b.pngBase64, 'base64')).digest('hex'),
+    expect(b.pngBase64).toBeUndefined();
+    expect(b.pngSha256).toBeUndefined();
+    expect(b.client).toBe('WEB');
+    const stored = await page.evaluate(() =>
+      Object.entries(localStorage)
+        .filter(([key]) => key.startsWith('moula-web:publish:4:'))
+        .map(([, value]) => JSON.parse(value)),
     );
+    expect(stored[0].revisions.length).toBeGreaterThan(0);
     await expect(page.getByRole('button', { name: target, exact: true })).toBeDisabled();
   });
 test('a message hash mismatch is never reported as a successful publication or retried', async ({
@@ -70,7 +75,7 @@ test('a message hash mismatch is never reported as a successful publication or r
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Publish Channel', exact: true }).click();
   await expect(page.getByText('Publication not confirmed.', { exact: false })).toBeVisible();
-  await expect(page.getByText('Published successfully.', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Published ·', { exact: false })).toHaveCount(0);
   expect(s.calls.filter((c) => c.name === 'moula-comps-publish')).toHaveLength(1);
 });
 test('cancelling the publication confirmation sends no image or mention', async ({ page }) => {

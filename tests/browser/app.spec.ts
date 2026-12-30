@@ -311,14 +311,13 @@ test('mocked channel publication confirms the exact PNG and channel', async ({ p
   await page.getByRole('button', { name: 'Publish', exact: true }).click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Publish Channel', exact: true }).click();
-  await expect(page.getByText('Published successfully.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Published ·', { exact: false })).toBeVisible();
   const request = s.calls.find((c) => c.name === 'moula-comps-publish')!;
-  expect(request.body.schema).toBe(3);
+  expect(request.body.schema).toBe(4);
   expect(request.body.messageText).toBe('@Officiers @Goopeur Compos raid');
   expect(request.body.destination).toBe('EVENT');
-  const png = Buffer.from(request.body.pngBase64, 'base64');
-  expect(png.readUInt32BE(16)).toBeLessThanOrEqual(4096);
-  expect(png.subarray(1, 4).toString()).toBe('PNG');
+  expect(request.body.pngBase64).toBeUndefined();
+  expect(request.body.client).toBe('WEB');
 });
 
 test('one specialization trace per player appears in Comps and Publish', async ({ page }) => {

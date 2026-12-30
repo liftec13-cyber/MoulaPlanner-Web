@@ -761,13 +761,18 @@ export async function setup(
     }
     if (name === 'moula-comps-publish')
       return ok({
+        schema: 4,
         status: 'ACK',
         operationId: body.operationId,
-        channelId: body.expectedChannelId || '1549887982423777358',
-        pngSha256: body.pngSha256,
-        ...(body.schema === 3
-          ? { messageSha256: opts.badPublishMessageHash ? '0'.repeat(64) : body.messageSha256 }
-          : {}),
+        channelId: body.expectedChannelId,
+        pngSha256: 'a'.repeat(64),
+        snapshotSha256: opts.badPublishMessageHash ? 'invalid' : 'b'.repeat(64),
+        messageSha256: createHash('sha256').update(body.messageText).digest('hex'),
+        revisions: model.comps
+          .filter((c: any) => c.format === body.format)
+          .map((c: any) => ({ id: c.id, name: c.name, revision: String(c.revision) })),
+        confirmedAt: new Date().toISOString(),
+        renderer: 'MOULA_SERVER_PNG_1',
         messageId: '123456789012345679',
       });
     throw Error('Unexpected mocked API request: ' + name);

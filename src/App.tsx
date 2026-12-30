@@ -1446,6 +1446,10 @@ function Publish({
   };
   return (
     <Modal title={`Publish · RAID ${format}`} onClose={onClose} wide>
+      <p className="muted">
+        L’image publiée sera générée depuis la dernière composition confirmée au serveur. Les
+        révisions utilisées seront conservées.
+      </p>
       <div className="publish-actions">
         <input
           aria-label="Publication title"
