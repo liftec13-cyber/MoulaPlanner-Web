@@ -10,6 +10,7 @@ const members = [
 async function open(page: any, option = '') {
   const s = await setup(page);
   const sent: any[] = [];
+  const sendTimes: number[] = [];
   const history = new Map<string, string>();
   const records = new Map<string, any>();
   const batches = new Map<string, { operationId: string; ids: string[] }>();
@@ -71,6 +72,7 @@ async function open(page: any, option = '') {
         },
       });
     sent.push(b);
+    sendTimes.push(Date.now());
     if (option === 'pause' || (option === 'pauseOnce' && !pauseSent)) {
       pauseSent = true;
       return route.fulfill({
@@ -109,7 +111,7 @@ async function open(page: any, option = '') {
   await page.getByRole('button', { name: 'Comps', exact: true }).click();
   await page.getByRole('button', { name: 'Non inscrits', exact: true }).click();
   await expect(page.getByLabel('Rappeler Kzey Jones')).toBeVisible();
-  return { ...s, sent };
+  return { ...s, sent, sendTimes };
 }
 test('nonregistered checkboxes replace A-Z; send only checked and show each result', async ({
   page,
@@ -348,14 +350,117 @@ test('a server pause resumes the same recipient and continues with the remaining
     members[2].id,
   ]);
 });
-test('leaving during a batch preserves the unsent recipient as unprocessed', async ({ page }) => {
-  await open(page, 'pause');
+test('leaving the reserve filter does not cancel the selected batch', async ({ page }) => {
+  const s = await open(page, 'pauseOnce');
   await page.getByLabel('Rappeler Kzey Jones').check();
   await page.getByLabel('Rappeler Cyst').check();
   await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('en pause');
   await page.getByRole('button', { name: 'Role', exact: true }).click();
+  await expect.poll(() => s.sent.length, { timeout: 10000 }).toBe(3);
   await page.getByRole('button', { name: 'Non inscrits', exact: true }).click();
-  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('2 non traité(s)');
-  await expect(page.getByText('Non traité', { exact: true })).toHaveCount(2);
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('2 / 2 envoyé(s)');
+  expect(new Set(s.sent.map((b: any) => b.operationId)).size).toBe(1);
+});
+
+test('Calendar navigation keeps the explicit batch running and restores its confirmations', async ({
+  page,
+}) => {
+  const s = await open(page, 'pauseOnce');
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Cyst').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('en pause');
+  await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+  await expect.poll(() => s.sent.length, { timeout: 10000 }).toBe(3);
+  await page.getByRole('button', { name: 'Comps', exact: true }).click();
+  await page.getByRole('button', { name: 'Non inscrits', exact: true }).click();
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('2 / 2 envoyé(s)');
+});
+
+test('a same-account token refresh and composition refresh keep the batch alive', async ({
+  page,
+}) => {
+  const s = await open(page, 'pauseOnce');
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem('sb-itwmcneyryrnaoqnsvdk-auth-token')!),
+  );
+  await page.route(new RegExp('/auth/v1/token'), (route) =>
+    route.fulfill({
+      json: { ...stored, expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600 },
+    }),
+  );
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Cyst').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('en pause');
+  await page.evaluate(async () => {
+    const { planner, client } = await import('/src/planner.ts');
+    const before = planner.epoch;
+    const r = await client!.auth.refreshSession();
+    if (r.error) throw r.error;
+    if (planner.epoch !== before) throw Error('Same owner restarted authentication');
+    await planner.refreshDetail();
+  });
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('2 / 2 envoyé(s)', {
+    timeout: 10000,
+  });
+  expect(s.sent.map((b: any) => b.recipientId)).toEqual([
+    members[0].id,
+    members[0].id,
+    members[2].id,
+  ]);
+});
+
+test('a hidden browser document does not cancel an already requested batch', async ({ page }) => {
+  const s = await open(page);
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Cyst').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect.poll(() => s.sent.length).toBe(1);
+  await page.evaluate(() =>
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true }),
+  );
+  await expect.poll(() => s.sent.length).toBe(2);
+  await page.evaluate(() =>
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false }),
+  );
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('2 / 2 envoyé(s)');
+});
+
+test('changing event stops the pending players instead of sending into a new context', async ({
+  page,
+}) => {
+  const s = await open(page, 'pauseOnce');
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Cyst').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('en pause');
+  await page.getByRole('combobox', { name: 'Event', exact: true }).selectOption({ index: 1 });
+  await page.waitForTimeout(2600);
+  expect(s.sent).toHaveLength(1);
+  expect(s.sent[0].eventId).toBe(EVENT);
+});
+
+test('signing out stops pending recipients without automatically resending', async ({ page }) => {
+  const s = await open(page, 'pauseOnce');
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Cyst').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('en pause');
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await page.waitForTimeout(2600);
+  expect(s.sent).toHaveLength(1);
+});
+
+test('checked players are sent one at a time with the existing two-second delay', async ({
+  page,
+}) => {
+  const s = await open(page);
+  await page.getByLabel('Rappeler Kzey Jones').check();
+  await page.getByLabel('Rappeler Cyst').check();
+  await page.getByRole('button', { name: 'SEND MP', exact: true }).click();
+  await expect(page.getByLabel('Bilan du dernier lot')).toContainText('2 / 2 envoyé(s)');
+  expect(s.sendTimes).toHaveLength(2);
+  expect(s.sendTimes[1] - s.sendTimes[0]).toBeGreaterThanOrEqual(2000);
 });

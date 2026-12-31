@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { planner as p } from './planner.ts';
+import { reminderBatches, completedRecipient } from './reminder-batches.ts';
 import {
   readUnregistered,
-  sendReminder,
-  prepareReminders,
   deliveryHistoryLabel,
   batchFor,
   batchLabel,
@@ -18,34 +17,34 @@ import {
 export function UnregisteredMembers({ eventId, search }: { eventId: string; search: string }) {
   const owner = p.user?.id || '',
     stamp = useRef(0),
-    working = useRef(false),
-    op = useRef(crypto.randomUUID()),
     readBusy = useRef(false),
     nextRead = useRef(0),
     reload = useRef<(force?: boolean) => Promise<void>>(async () => {});
-  const [list, setList] = useState<ReminderList | null>(null),
+  const batchVersion = useSyncExternalStore(reminderBatches.subscribe, reminderBatches.snapshot),
+    job = reminderBatches.get(owner, eventId);
+  const [list, setList] = useState<ReminderList | null>(() => job?.list || null),
     [checked, setChecked] = useState(new Set<string>()),
-    [receipts, setReceipts] = useState<Record<string, ReminderReceipt | DeliveryRecord>>({}),
+    [storedReceipts, setReceipts] = useState<Record<string, ReminderReceipt | DeliveryRecord>>({}),
     [serverBatch, setServerBatch] = useState<DeliveryBatch | null>(null),
-    [localBatch, setLocalBatch] = useState<{ operationId: string; ids: string[] } | null>(null),
-    [busy, setBusy] = useState(false),
-    [loading, setLoading] = useState(true),
-    [status, setStatus] = useState(''),
-    [lastSentAt, setLastSentAt] = useState<string | null>(null),
+    [loading, setLoading] = useState(!job?.list),
+    [readStatus, setStatus] = useState(''),
+    [storedSentAt, setLastSentAt] = useState<string | null>(null),
     [fresh, setFresh] = useState(false),
-    [retryAt, setRetryAt] = useState(0),
+    [readRetryAt, setRetryAt] = useState(0),
     [now, setNow] = useState(Date.now());
+  const busy = !!job?.running,
+    receipts = { ...storedReceipts, ...job?.receipts },
+    lastSentAt = latestReminderSent(storedSentAt, job?.lastSentAt),
+    retryAt = Math.max(readRetryAt, job?.retryAt || 0),
+    status = readStatus || job?.status || '';
   useEffect(() => {
-    const generation = ++stamp.current;
-    op.current = crypto.randomUUID();
-    working.current = false;
-    setList(null);
-    setChecked(new Set());
+    const generation = ++stamp.current,
+      remembered = reminderBatches.get(owner, eventId);
+    setList(remembered?.list || null);
+    setChecked(new Set(remembered?.ids.filter((id) => !completedRecipient(remembered, id)) || []));
     setReceipts({});
     setServerBatch(null);
-    setLocalBatch(null);
-    setBusy(false);
-    setLoading(true);
+    setLoading(!remembered?.list);
     setStatus('');
     setLastSentAt(null);
     setFresh(false);
@@ -53,7 +52,8 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
     readBusy.current = false;
     nextRead.current = 0;
     const load = async (force = false) => {
-      if (working.current || readBusy.current || document.hidden) return;
+      if (reminderBatches.get(owner, eventId)?.running || readBusy.current || document.hidden)
+        return;
       readBusy.current = true;
       nextRead.current = Date.now() + 30000;
       setLoading(true);
@@ -64,7 +64,7 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
         setList(data);
         setReceipts(Object.fromEntries((data.deliveries || []).map((r) => [r.recipientId, r])));
         setServerBatch(data.batch || null);
-        setLocalBatch(null);
+        reminderBatches.observe(owner, eventId, data);
         setLastSentAt((old) => latestReminderSent(old, data.lastSentAt));
         setFresh(true);
         setRetryAt(0);
@@ -96,76 +96,44 @@ export function UnregisteredMembers({ eventId, search }: { eventId: string; sear
     return () => {
       clearInterval(timer);
       stamp.current++;
-      working.current = false;
       readBusy.current = false;
       reload.current = async () => {};
+      // The explicit batch belongs to the page session, not this sidebar.
     };
   }, [owner, eventId]);
+  useEffect(() => {
+    const current = reminderBatches.get(owner, eventId);
+    if (!current) return;
+    setChecked((old) => {
+      const remaining = [...old].filter((id) => !completedRecipient(current, id));
+      return remaining.length === old.size ? old : new Set(remaining);
+    });
+  }, [batchVersion, owner, eventId]);
   const send = async () => {
-    if (working.current || !fresh || !list?.canSend || !p.can('events.manage') || !checked.size)
-      return;
-    const generation = stamp.current,
-      ids = [...checked];
-    working.current = true;
-    setBusy(true);
-    setStatus('Envoi des rappels…');
+    if (busy || !fresh || !list?.canSend || !p.can('events.manage') || !checked.size) return;
+    const epoch = p.epoch,
+      apiGeneration = p.api.generation;
+    setStatus('');
     try {
-      const prepared = await prepareReminders(p.api, owner, eventId, op.current, ids);
-      if (stamp.current !== generation) return;
-      setReceipts(Object.fromEntries(prepared.deliveries.map((r) => [r.recipientId, r])));
-      setServerBatch(prepared.batch);
-      setLocalBatch({ operationId: op.current, ids });
-      for (let i = 0; i < ids.length; i++) {
-        if (stamp.current !== generation) break;
-        if (i > 0) await new Promise((resolve) => setTimeout(resolve, 2100));
-        if (stamp.current !== generation) break;
-        let result: ReminderReceipt;
-        for (let attempt = 0; ; attempt++) {
-          try {
-            result = await sendReminder(p.api, owner, eventId, op.current, ids[i]);
-            break;
-          } catch (e) {
-            const err = e as { status?: number; retryAt?: number };
-            const wait = (err.retryAt || 0) - Date.now();
-            if (err.status !== 429 || attempt >= 2 || wait <= 0 || wait > 60000) throw e;
-            setRetryAt(err.retryAt!);
-            setStatus('En pause · reprise du lot après le délai Discord');
-            while (Date.now() < err.retryAt!) {
-              await new Promise((r) => setTimeout(r, 250));
-              if (stamp.current !== generation) return;
-            }
-            setRetryAt(0);
-          }
-        }
-        if (stamp.current !== generation) break;
-        setReceipts((old) => ({ ...old, [ids[i]]: result }));
-        if (result.state === 'SENT') setLastSentAt((old) => latestReminderSent(old, result.sentAt));
-        setChecked((old) => {
-          const next = new Set(old);
-          next.delete(ids[i]);
-          return next;
-        });
-        setStatus(`${i + 1} / ${ids.length} traité(s)`);
-      }
-      if (stamp.current === generation) op.current = crypto.randomUUID();
+      await reminderBatches.start({
+        api: p.api,
+        owner,
+        eventId,
+        ids: [...checked],
+        list,
+        allowed: () =>
+          p.user?.id === owner &&
+          p.selected === eventId &&
+          p.epoch === epoch &&
+          p.api.generation === apiGeneration &&
+          p.can('events.manage'),
+        watch: p.subscribe,
+      });
     } catch (e) {
-      if (stamp.current === generation) {
-        setFresh(false);
-        setStatus('Lot interrompu. ' + reminderError(e));
-        const at = (e as { retryAt?: number }).retryAt || 0;
-        setRetryAt(at);
-        if (at > Date.now()) nextRead.current = at;
-      }
-    } finally {
-      if (stamp.current === generation) {
-        working.current = false;
-        setBusy(false);
-      }
+      setStatus(reminderError(e));
     }
   };
-  const batch = localBatch
-    ? batchFor(localBatch.operationId, localBatch.ids, receipts)
-    : serverBatch;
+  const batch = job ? batchFor(job.operationId, job.ids, receipts) : serverBatch;
   const members = (list?.members || []).filter((m) =>
     m.name.toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr')),
   );
